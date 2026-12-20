@@ -605,31 +605,11 @@
   color: #fff;
 }
 
-/* ============================== MATCH STAGE (placeholder) ============================== */
+/* ============================== MATCH STAGE ============================== */
 
 .stage {
   justify-content: center;
   text-align: center;
-}
-.stage-exit {
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  left: 16px;
-}
-.stage-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-.stage-title {
-  margin: 0;
-  font-size: 30px;
-}
-.stage-hint {
-  max-width: 320px;
-  margin: 0;
-  line-height: 1.5;
 }
 .scan-list {
   list-style: none;
@@ -691,9 +671,4 @@
     opacity: 1;
     filter: blur(0);
   }
-}
-.timer {
-  font-size: 72px;
-  line-height: 1;
-  color: #fff;
 }

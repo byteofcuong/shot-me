@@ -26,3 +26,19 @@ export const IconWarn = ({ size = 16 }: P) =>
 export const IconClose = ({ size = 20 }: P) => svg(size, <path d="M6 6l12 12M18 6L6 18" />);
 export const IconScan = ({ size = 20 }: P) =>
   svg(size, <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 12h8" />);
+export const IconReload = ({ size = 20 }: P) =>
+  svg(size, <><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
+export const IconCompass = ({ size = 14 }: P) =>
+  svg(size, <><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z" fill="currentColor" stroke="none" /></>);
+export const IconPin = ({ size = 14 }: P) =>
+  svg(size, <><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z" /><circle cx="12" cy="10" r="2" /></>);
+/** Weapon silhouettes, drawn on a 48×24 box. */
+const gun = (size: number, d: string) => (
+  <svg width={size * 2} height={size} viewBox="0 0 48 24" fill="currentColor" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+export const IconPistol = ({ size = 18 }: P) => gun(size, "M8 7h26l2 2v3H22l-1 2h-4l-2 7H9l2-8H8z");
+export const IconRifle = ({ size = 18 }: P) => gun(size, "M2 9h8l2-2h22l2 2h10v3H36l-4 2-1 5h-5l1-5h-6l-3 3h-4l1-3h-5l-2 2H5l1-3H2z");
+export const IconSniper = ({ size = 18 }: P) =>
+  gun(size, "M1 11h10l1-1h10V7h6v3h19v2H28l-2 2h-6l-1 5h-5l1-5h-3l-4 3H4l1-3H1zM20 4h10v2H20z");

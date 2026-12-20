@@ -1,15 +1,5 @@
 /* ============================== SCANNING (Phase 2) ============================== */
 
-.tc-red {
-  --tc: var(--red);
-  --tg: var(--red-glow);
-  --td: var(--red-deep);
-}
-.tc-blue {
-  --tc: var(--blue);
-  --tg: var(--blue-glow);
-  --td: var(--blue-deep);
-}
 
 /* .stage (screens.css, loaded later) centres everything; this screen reads top-down. */
 .stage.scan-stage {

@@ -1,12 +1,16 @@
 import type {
   Ack,
+  AmmoState,
   ClientToServerEvents,
   ErrorCode,
+  GeoPose,
   MatchSettings,
   RoomJoined,
   RoomSnapshot,
   ServerToClientEvents,
+  ShotClaim,
   TeamId,
+  WeaponId,
 } from "@shot-me/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
@@ -17,6 +21,11 @@ type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 /** waking: free-tier server is booting (can take ~1 min) · online: socket connected. */
 export type Connection = "waking" | "connecting" | "online" | "offline";
 export type ActionError = ErrorCode | "offline";
+
+/** Server events the combat screen reacts to with effects; state itself always comes from RoomSnapshot. */
+export type CombatEventName = "Hit" | "Kill" | "Respawned" | "ShotRejected";
+type CombatHandler<E extends CombatEventName> = ServerToClientEvents[E];
+export type AmmoResult = { ok: true; ammo: AmmoState } | { ok: false; error: ActionError };
 
 export interface Game {
   connection: Connection;
@@ -34,6 +43,13 @@ export interface Game {
   /** Sends the AppearanceProfile this phone made of `subjectId` (numbers only, never images). */
   submitProfile(subjectId: string, embeddings: number[][], embedderVersion: string): Promise<ActionError | null>;
   returnToLobby(): Promise<ActionError | null>;
+  /** Listens to a combat event; returns the unsubscribe function. */
+  on<E extends CombatEventName>(event: E, handler: CombatHandler<E>): () => void;
+  /** Sends a ShotClaim; the server answers with this weapon's magazine (only the server decides Hit). */
+  fire(claim: ShotClaim): Promise<AmmoResult>;
+  reload(weaponId: WeaponId): Promise<AmmoResult>;
+  /** Fire-and-forget GeoPoseUpdate (about once a second while playing). */
+  sendGeoPose(pose: GeoPose): void;
 }
 
 const ACK_TIMEOUT_MS = 8000;
@@ -45,6 +61,7 @@ export function useGame(): Game {
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const sessionRef = useRef(session);
+  const listeners = useRef(new Map<CombatEventName, Set<(data: never) => void>>());
 
   const remember = useCallback((s: RoomJoined | null) => {
     sessionRef.current = s;
@@ -87,6 +104,11 @@ export function useGame(): Game {
         setSnapshot(snap);
         setClockOffset(snap.serverTime - Date.now());
       });
+      for (const name of ["Hit", "Kill", "Respawned", "ShotRejected"] as const) {
+        socket.on(name, ((data: never) => {
+          listeners.current.get(name)?.forEach((h) => h(data));
+        }) as never);
+      }
     });
     return () => {
       cancelled = true;
@@ -129,6 +151,22 @@ export function useGame(): Game {
     [call, remember],
   );
 
+  const on = useCallback(<E extends CombatEventName>(event: E, handler: CombatHandler<E>) => {
+    const set = listeners.current.get(event) ?? new Set();
+    listeners.current.set(event, set);
+    const h = handler as unknown as (data: never) => void;
+    set.add(h);
+    return () => void set.delete(h);
+  }, []);
+
+  const ammoCall = useCallback(
+    async (event: "ShotClaim" | "Reload", payload: unknown): Promise<AmmoResult> => {
+      const res = await call<typeof event, { ammo: AmmoState }>(event, payload as never);
+      return res.ok ? { ok: true, ammo: res.ammo } : { ok: false, error: res.error };
+    },
+    [call],
+  );
+
   return useMemo<Game>(
     () => ({
       connection,
@@ -148,7 +186,14 @@ export function useGame(): Game {
       submitProfile: (subjectId, embeddings, embedderVersion) =>
         simple("ProfileSubmitted", { subjectId, embeddings, embedderVersion }),
       returnToLobby: () => simple("ReturnToLobby", {}),
+      on,
+      fire: (claim) => ammoCall("ShotClaim", claim),
+      reload: (weaponId) => ammoCall("Reload", { weaponId }),
+      sendGeoPose: (pose) => {
+        const socket = socketRef.current;
+        if (socket?.connected) socket.emit("GeoPoseUpdate", pose);
+      },
     }),
-    [connection, session, snapshot, clockOffset, enter, call, simple, remember],
+    [connection, session, snapshot, clockOffset, enter, call, simple, remember, on, ammoCall],
   );
 }

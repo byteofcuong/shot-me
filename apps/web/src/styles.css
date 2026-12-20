@@ -74,6 +74,18 @@ input {
   font: inherit;
 }
 
+/* Team colour scope: --tc colour, --tg glow, --td deep. */
+.tc-red {
+  --tc: var(--red);
+  --tg: var(--red-glow);
+  --td: var(--red-deep);
+}
+.tc-blue {
+  --tc: var(--blue);
+  --tg: var(--blue-glow);
+  --td: var(--blue-deep);
+}
+
 /* ---- atmosphere ------------------------------------------------------------------------------ */
 
 .grid-floor {
