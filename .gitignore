@@ -9,3 +9,6 @@ build/
 coverage/
 .vite/
 .claude/settings.local.json
+apps/web/public/models/*
+!apps/web/public/models/.gitkeep
+apps/web/public/mediapipe/

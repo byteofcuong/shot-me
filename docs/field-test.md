@@ -1,0 +1,64 @@
+# Buổi thử ngoài sân — Phase 0 (đo độ chính xác nhận dạng)
+
+Mục tiêu: biết nhận dạng ngoại hình có đủ chính xác để làm chế độ mặc định hay không (ADR 0001, cổng Phase 0).
+
+## Chuẩn bị
+
+- 4–8 người, mỗi người mặc **quần áo khác nhau rõ** (đây là điều kiện chơi thật, nên thử đúng như vậy).
+- Ít nhất 2 điện thoại: 1 iPhone (iPhone 12 hoặc mới hơn) và 1 Android tầm trung.
+- Mở trang lab đã deploy (xem `docs/deploy.md`) → **Phòng thử nghiệm nhận diện**.
+- Chọn **GPU** trước. Nếu báo lỗi hoặc đứng hình, tải lại trang và chọn **CPU**. Ghi lại cái nào chạy được.
+
+## Bước 1 — Quét ngoại hình (máy A)
+
+1. Tab **Quét**: nhập tên, bấm **Quét 8 giây**.
+2. Người được quét đứng cách khoảng 3–4 m, thấy cả người, **xoay chậm một vòng**.
+3. Lặp lại cho từng người. Mỗi người nên có 15–24 mẫu.
+
+## Bước 2 — Nhận dạng và ghi nhãn (máy A)
+
+1. Tab **Nhận dạng**. Chọn khoảng cách và ánh sáng đúng thực tế.
+2. Mọi người đi lại tự nhiên. Ngắm vào một người, bấm **tên thật** của người đó.
+3. Thỉnh thoảng ngắm một người **chưa quét** (người qua đường, bạn khác) và bấm **Người khác (chưa quét)**.
+4. Đủ mỗi tổ hợp khoảng 15–20 lần bấm:
+   - Khoảng cách: 3 m, 8 m, 15 m.
+   - Ánh sáng: nắng, râm (và trong nhà nếu có thể).
+
+> Cổng quyết định cần **≥ 40 mẫu ở 3–8 m** và **≥ 3 người khác nhau**, nếu không công cụ sẽ báo "chưa đủ dữ liệu".
+
+## Bước 3 — Thử chéo máy (máy B)
+
+1. Máy A: tab **Dữ liệu** → **Xuất hồ sơ** → gửi file sang máy B (AirDrop, Zalo…).
+2. Máy B: mở lab → **Dữ liệu** → **Nhập hồ sơ từ máy khác**.
+3. Lặp lại bước 2 trên máy B. Bước này đo xem camera khác nhau có làm lệch màu và giảm độ chính xác không.
+
+## Bước 4 — Xuất và phân tích
+
+1. Trên mỗi máy: **Dữ liệu** → **Xuất file JSON**, gửi các file cho người phát triển.
+2. Chạy:
+
+   ```bash
+   pnpm analyze-lab shotme-lab-*.json
+   ```
+
+3. Kết quả gồm:
+   - Độ chính xác top-1 theo bộ embedding × khoảng cách × ánh sáng.
+   - Tham số fusion đề xuất.
+   - Kết luận cổng: `PASS`, `FAIL` hoặc `NOT ENOUGH DATA`.
+4. Ghi kết luận vào `docs/decisions/0002-phase0-results.md`, chép tham số vào `DEFAULT_FUSION_PARAMS` (`packages/shared/src/constants.ts`).
+
+## Tiêu chí cổng
+
+| Điều kiện                             | Ngưỡng                      |
+| ------------------------------------- | --------------------------- |
+| Top-1 ở ≤ 8 m (bộ embedding tốt nhất) | ≥ 90 %                      |
+| FPS trung bình                        | ≥ 10                        |
+| Dữ liệu                               | ≥ 40 mẫu ở ≤ 8 m, ≥ 3 người |
+
+Đạt → giữ fusion làm chế độ mặc định. Không đạt → AprilTag làm mặc định, re-ID thành phụ trợ.
+
+## Tuỳ chọn: model OSNet (re-ID chuyên dụng)
+
+Trang lab chạy được khi không có model này. Muốn thử thêm OSNet thì chạy `tools/export_osnet.py` trên máy
+cá nhân (hướng dẫn trong đầu file) để tạo `apps/web/public/models/osnet_x0_25.onnx`, rồi deploy lại. Trang
+lab tự phát hiện model và thêm dòng `osnet` vào bảng xếp hạng.

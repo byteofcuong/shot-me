@@ -65,6 +65,35 @@ export function geoLikelihood(
   return Math.exp(-((delta / sigma) ** 2));
 }
 
+/** Per-candidate inputs once re-ID and geo have been computed. */
+export type RawScore = Omit<FusionScore, "fused">;
+
+/** Softmax over re-ID, weighted by geo, normalised. Sorted best first. */
+export function fuseScores(raw: readonly RawScore[], params: Partial<FusionParams> = {}): FusionScore[] {
+  const p = { ...DEFAULT_FUSION_PARAMS, ...params };
+  if (raw.length === 0) return [];
+  const maxLogit = Math.max(...raw.map((r) => r.reid / p.temperature));
+  const unnorm = raw.map((r) => Math.exp(r.reid / p.temperature - maxLogit) * r.geo);
+  const total = unnorm.reduce((a, b) => a + b, 0);
+  return raw
+    .map((r, i) => ({ ...r, fused: total > 0 ? unnorm[i]! / total : 0 }))
+    .sort((a, b) => b.fused - a.fused || b.reid - a.reid);
+}
+
+/** Decision rule on already-fused scores (sorted best first). See ADR 0003 for the order of checks. */
+export function decideFromScores(scores: FusionScore[], params: Partial<FusionParams> = {}): FusionDecision {
+  const p = { ...DEFAULT_FUSION_PARAMS, ...params };
+  const [top, second] = scores;
+  if (!top) return { kind: "reject", reason: "no-candidates", scores };
+  if (top.fused === 0) return { kind: "reject", reason: "out-of-view", scores };
+  if (top.reid < p.minReid) return { kind: "reject", reason: "low-confidence", scores };
+  // Strong appearance match but split between look-alikes: ambiguous, not low confidence.
+  if (second && top.fused - second.fused < p.minMargin) return { kind: "reject", reason: "ambiguous", scores };
+  if (top.fused < p.minFused) return { kind: "reject", reason: "low-confidence", scores };
+  if (!top.isEnemy) return { kind: "reject", reason: "friendly", scores };
+  return { kind: "hit", targetId: top.playerId, scores };
+}
+
 export function scoreCandidates(input: FusionInput): FusionScore[] {
   const params = { ...DEFAULT_FUSION_PARAMS, ...input.params };
   const raw = input.candidates.map((c) => ({
@@ -73,26 +102,9 @@ export function scoreCandidates(input: FusionInput): FusionScore[] {
     reid: maxCosine(input.shot, c.profile),
     geo: geoLikelihood(input.shooterPose, c.geoPose, input.maxRangeM, input.now, params),
   }));
-  if (raw.length === 0) return [];
-  const maxLogit = Math.max(...raw.map((r) => r.reid / params.temperature));
-  const unnorm = raw.map((r) => Math.exp(r.reid / params.temperature - maxLogit) * r.geo);
-  const total = unnorm.reduce((a, b) => a + b, 0);
-  return raw
-    .map((r, i) => ({ ...r, fused: total > 0 ? unnorm[i]! / total : 0 }))
-    .sort((a, b) => b.fused - a.fused || b.reid - a.reid);
+  return fuseScores(raw, params);
 }
 
 export function decideHit(input: FusionInput): FusionDecision {
-  const params = { ...DEFAULT_FUSION_PARAMS, ...input.params };
-  const scores = scoreCandidates(input);
-  const [top, second] = scores;
-  if (!top) return { kind: "reject", reason: "no-candidates", scores };
-  if (top.fused === 0) return { kind: "reject", reason: "out-of-view", scores };
-  if (top.reid < params.minReid) return { kind: "reject", reason: "low-confidence", scores };
-  // Strong appearance match but split between look-alikes: ambiguous, not low confidence.
-  if (second && top.fused - second.fused < params.minMargin)
-    return { kind: "reject", reason: "ambiguous", scores };
-  if (top.fused < params.minFused) return { kind: "reject", reason: "low-confidence", scores };
-  if (!top.isEnemy) return { kind: "reject", reason: "friendly", scores };
-  return { kind: "hit", targetId: top.playerId, scores };
+  return decideFromScores(scoreCandidates(input), input.params);
 }
