@@ -219,6 +219,8 @@
   grid-area: chips;
   justify-self: center;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
 }
 .chip {
@@ -928,4 +930,21 @@
   .hp-bar.low .hp-fill {
     animation: none;
   }
+}
+
+/* ?debug=1 */
+.debug-panel {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(env(safe-area-inset-top) + 150px);
+  z-index: 6;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(200, 255, 60, 0.35);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.66);
+  color: var(--signal);
+  font: 11px/1.45 var(--font-mono);
+  pointer-events: none;
+  white-space: pre;
 }

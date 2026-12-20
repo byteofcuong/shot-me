@@ -20,12 +20,16 @@ import {
   type Arsenal,
 } from "../game/arsenal.js";
 import { buzz, keepAwake, sfx, unlockAudio } from "../game/feedback.js";
+import { FrameMeter, visionFps } from "../game/visionBudget.js";
 import { compactEmbedding } from "../game/scanSession.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
 import { GeoSensors, requestOrientationPermission, type GeoStatus } from "../sensors/geo.js";
+import { batterySaver, watchBattery, type BatteryStatus } from "../sensors/battery.js";
 import { compassPoint } from "../sensors/heading.js";
+import { enterGameFullscreen, exitGameFullscreen } from "../ui/fullscreen.js";
 import {
+  IconBattery,
   IconCompass,
   IconExit,
   IconPin,
@@ -48,7 +52,8 @@ import "./combat.css";
 
 const t = vi.combat;
 const CENTER = { x: 0.5, y: 0.5 };
-const TARGET_FPS = 15;
+/** `?debug=1`: a corner panel with the vision budget and the server's last answer (Phase 3/5 tuning). */
+const DEBUG = new URLSearchParams(location.search).has("debug");
 const GEO_SEND_MS = 1000;
 const SIGNAL = "#c8ff3c";
 
@@ -113,6 +118,11 @@ export function Combat({ game }: { game: Game }) {
   const readerRef = useRef<TagReader | null>(null);
   /** Latest tags read in the background (apriltag mode), for the lock indicator. */
   const tagsRef = useRef<Tag[]>([]);
+  // Vision budget (game/visionBudget): detection time, last person seen, battery.
+  const meterRef = useRef(new FrameMeter());
+  const lastPersonRef = useRef(-Infinity);
+  const batteryRef = useRef<BatteryStatus | null>(null);
+  const statsRef = useRef({ frames: 0, fps: 0, target: 0, persons: 0, reject: "" });
   const sensorsRef = useRef<GeoSensors | null>(null);
   const rafRef = useRef(0);
   const tsRef = useRef(0);
@@ -134,6 +144,8 @@ export function Combat({ game }: { game: Game }) {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [geo, setGeo] = useState<GeoStatus>({ accuracyM: null, headingDeg: null, gpsError: false });
   const [killer, setKiller] = useState<string | null>(null);
+  const [battery, setBattery] = useState<BatteryStatus | null>(null);
+  const [debugText, setDebugText] = useState("");
 
   const now = useNow(100);
   const serverNow = now + game.clockOffset;
@@ -226,10 +238,24 @@ export function Combat({ game }: { game: Game }) {
       const video = videoRef.current;
       const kit = kitRef.current;
       if (!video || !kit || video.readyState < 2) return;
-      if (frameNow - last < 1000 / TARGET_FPS - 2) return;
+      const target = visionFps({
+        live: live$.current.live,
+        dead: live$.current.dead,
+        sincePersonMs: frameNow - lastPersonRef.current,
+        batterySaver: batterySaver(batteryRef.current),
+        detectMs: meterRef.current.ms,
+      });
+      if (frameNow - last < 1000 / target - 2) return;
       last = frameNow;
       try {
+        const t0 = performance.now();
         const { persons } = kit.detector.detect(video, nextTs());
+        meterRef.current.add(performance.now() - t0);
+        if (persons.length > 0) lastPersonRef.current = frameNow;
+        const stats = statsRef.current;
+        stats.frames++;
+        stats.target = target;
+        stats.persons = persons.length;
         const i = findAimed(persons, CENTER);
         let next: Aim = { locked: i >= 0, zone: i >= 0 ? hitZoneAt(persons[i]!, CENTER) : null, tagId: null };
         let aimedTag: AimedTag | null = null;
@@ -260,6 +286,7 @@ export function Combat({ game }: { game: Game }) {
   /** The arm tap: every permission prompt must start inside this gesture (iOS). */
   const arm = async () => {
     unlockAudio();
+    enterGameFullscreen(); // Android Chrome; skipped on iPhone and in the installed app
     const orientation = requestOrientationPermission(); // first: iOS needs the gesture
     setPhase("starting");
     const sensors = new GeoSensors();
@@ -290,6 +317,7 @@ export function Combat({ game }: { game: Game }) {
       if (autoRef.current !== null) window.clearInterval(autoRef.current);
       sensorsRef.current?.stop();
       readerRef.current?.close();
+      exitGameFullscreen();
       stopCamera(streamRef.current, video);
     };
   }, []);
@@ -304,6 +332,40 @@ export function Combat({ game }: { game: Game }) {
       const pose = sensors.pose(serverTime());
       if (pose) live$.current.game.sendGeoPose(pose);
     }, GEO_SEND_MS);
+    return () => window.clearInterval(id);
+  }, [phase]);
+
+  useEffect(
+    () =>
+      watchBattery((b) => {
+        batteryRef.current = b;
+        setBattery(b);
+      }),
+    [],
+  );
+
+  // Debug panel: measured vs target FPS, detection time, last rejection.
+  useEffect(() => {
+    if (!DEBUG || phase !== "ready") return;
+    let lastFrames = 0;
+    const id = window.setInterval(() => {
+      const st = statsRef.current;
+      st.fps = st.frames - lastFrames;
+      lastFrames = st.frames;
+      const ms = meterRef.current.ms;
+      setDebugText(
+        [
+          `fps ${st.fps}/${st.target}`,
+          `pose ${ms === null ? "–" : ms.toFixed(0)}ms`,
+          readerRef.current ? `tag ${readerRef.current.lastMs.toFixed(0)}ms` : "",
+          `people ${st.persons}`,
+          `bat ${batteryRef.current ? `${Math.round(batteryRef.current.level * 100)}%${batteryRef.current.charging ? "+" : ""}` : "?"}`,
+          st.reject && `last ${st.reject}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    }, 1000);
     return () => window.clearInterval(id);
   }, [phase]);
 
@@ -358,6 +420,7 @@ export function Combat({ game }: { game: Game }) {
         buzz(40);
       }),
       game.on("ShotRejected", ({ reason }) => {
+        statsRef.current.reject = reason;
         const id = ++seq.current;
         setReject({ id, text: t.rejected[reason] ?? reason });
         window.setTimeout(() => setReject((r) => (r?.id === id ? null : r)), 1100);
@@ -568,6 +631,12 @@ export function Combat({ game }: { game: Game }) {
               <IconPin size={12} />
               {geo.accuracyM === null ? t.gpsWaiting : `${t.gps} ±${Math.round(geo.accuracyM)}m`}
             </span>
+            {batterySaver(battery) && (
+              <span className="chip off">
+                <IconBattery size={12} />
+                {vi.runtime.batteryLow(Math.round(battery!.level * 100))}
+              </span>
+            )}
           </div>
         )}
         <ul className="kill-feed" aria-live="polite">
@@ -725,6 +794,7 @@ export function Combat({ game }: { game: Game }) {
       {phase === "ready" && live && serverNow - (snap.endsAt! - snap.settings.durationSec * 1000) < 1200 && (
         <div className="go-splash display">{t.go}</div>
       )}
+      {DEBUG && debugText && <pre className="debug-panel">{debugText}</pre>}
       {phase === "ready" && compassOff && !dead && <p className="compass-warn">{t.sensorsDenied}</p>}
 
       {dead && (

@@ -1,0 +1,57 @@
+/**
+ * How often the aiming AI runs (Phase 5: battery and heat). Pose detection is the most expensive thing the
+ * phone does all match, so it runs flat out only while someone may be in the crosshair.
+ */
+export const VISION_FPS = {
+  /** Live, someone seen in the last moment: the 15 FPS target from CLAUDE.md. */
+  aiming: 15,
+  /** Live, nobody in view for a while: enough to pick a person up again within ~100 ms. */
+  scanning: 10,
+  /** Countdown: the preview only. */
+  waiting: 6,
+  /** Dead until respawn: the brackets keep moving, nothing to shoot. */
+  dead: 3,
+  /** Never go below this while live, however slow the phone is. */
+  floor: 5,
+} as const;
+
+/** "Someone was in view recently" window. */
+export const PERSON_MEMORY_MS = 1500;
+/** Share of each frame the AI may use: the rest is left to the camera, HUD and the browser (and heat). */
+const FRAME_SHARE = 0.7;
+
+export interface VisionBudgetInput {
+  live: boolean;
+  dead: boolean;
+  /** ms since a person was last detected (Infinity if never). */
+  sincePersonMs: number;
+  /** Battery low and not charging (Battery Status API, where available). */
+  batterySaver: boolean;
+  /** Smoothed time of one detection, ms (null before the first frames). */
+  detectMs: number | null;
+}
+
+export function visionFps(i: VisionBudgetInput): number {
+  if (!i.live) return VISION_FPS.waiting;
+  if (i.dead) return VISION_FPS.dead;
+  let fps: number = i.sincePersonMs < PERSON_MEMORY_MS ? VISION_FPS.aiming : VISION_FPS.scanning;
+  if (i.batterySaver) fps = Math.min(fps, VISION_FPS.scanning);
+  // A phone that cannot keep up (slow chip, or throttling once it is hot): fewer frames instead of a laggy HUD.
+  if (i.detectMs !== null && i.detectMs > 0) {
+    fps = Math.min(fps, Math.max(VISION_FPS.floor, Math.floor((1000 * FRAME_SHARE) / i.detectMs)));
+  }
+  return fps;
+}
+
+/** Exponential moving average of detection time; ignores the first warm-up frames' spikes after a while. */
+export class FrameMeter {
+  private value: number | null = null;
+  constructor(private readonly alpha = 0.15) {}
+  add(ms: number): void {
+    if (!Number.isFinite(ms) || ms < 0) return;
+    this.value = this.value === null ? ms : this.value + this.alpha * (ms - this.value);
+  }
+  get ms(): number | null {
+    return this.value;
+  }
+}

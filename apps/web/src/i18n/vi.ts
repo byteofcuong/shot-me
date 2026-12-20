@@ -47,6 +47,8 @@ export const vi = {
     waitReady: (n: number, total: number) => `Đang chờ sẵn sàng · ${n}/${total}`,
     settings: "Luật chơi",
     edit: "Chỉnh",
+    decrease: (label: string) => `Giảm ${label}`,
+    increase: (label: string) => `Tăng ${label}`,
     done: "Xong",
     killTarget: "Mạng hạ để thắng",
     duration: "Thời gian trận",
@@ -222,6 +224,34 @@ export const vi = {
     offline: "Chưa kết nối được máy chủ",
   } as Record<string, string>,
   safety: "Chỉ chơi ở bãi trống, tránh xa đường xe. Không ngắm vào người lạ.",
+  /** Pre-match safety check (Phase 5): shown before "Sẵn sàng", again after SAFETY_TTL. */
+  safetyGate: {
+    kicker: "Trước khi chơi",
+    title: "An toàn là trên hết",
+    rules: [
+      { icon: "road", title: "Tránh xa đường xe", text: "Chỉ chơi ở bãi trống, công viên, sân trường. Không chạy qua đường khi đang ngắm." },
+      { icon: "people", title: "Chỉ ngắm người chơi", text: "Không ngắm người lạ. Người qua đường không biết đây là trò chơi." },
+      { icon: "eye", title: "Nhìn đường, không chỉ nhìn màn hình", text: "Dừng lại rồi mới ngắm. Coi chừng bậc thềm, hố, cột." },
+      { icon: "hand", title: "Dừng khi ai đó muốn dừng", text: "Có người bị ngã, mệt hay không thoải mái: tạm dừng ngay." },
+    ],
+    agree: "Tôi đã hiểu, sẵn sàng",
+    later: "Để sau",
+  },
+  pwa: {
+    installTitle: "Cài Shot Me lên màn hình chính",
+    installText: "Mở toàn màn hình, nhanh hơn, không lộ thanh địa chỉ khi đang ngắm.",
+    install: "Cài app",
+    /** {share} and {add} become the Safari button names with their icons. */
+    iosSteps: "Bấm {share} ở thanh dưới Safari, rồi chọn {add}.",
+    iosShare: "Chia sẻ",
+    iosAdd: "Thêm vào MH chính",
+    dismiss: "Ẩn",
+    updateReady: "Có bản mới của Shot Me",
+    update: "Cập nhật",
+  },
+  runtime: {
+    batteryLow: (pct: number) => `Pin ${pct}% · tiết kiệm`,
+  },
   privacy: "Hình ảnh camera chỉ xử lý trên máy, không gửi lên mạng.",
   lab: {
     title: "Phòng thử nghiệm",

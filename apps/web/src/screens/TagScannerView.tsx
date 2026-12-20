@@ -1,6 +1,7 @@
 import type { PublicPlayer } from "@shot-me/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { attachCamera, stopCamera } from "../camera/camera.js";
+import { keepAwake } from "../game/feedback.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError } from "../net/useGame.js";
 import { IconCheck, IconClose } from "../ui/Icons.js";
@@ -113,6 +114,9 @@ export function TagScannerView({ subject, stream, submit, onClose }: Props) {
   );
 
   const readerRef = useRef<TagReader | null>(null);
+  // The phone is held up for a while here: keep the screen on (no-op without the Wake Lock API).
+  useEffect(() => keepAwake(), []);
+
   useEffect(() => {
     let alive = true;
     const video = videoRef.current!;

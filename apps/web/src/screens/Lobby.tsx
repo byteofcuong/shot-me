@@ -6,6 +6,7 @@ import {
   type TeamId,
 } from "@shot-me/shared";
 import { useState } from "react";
+import { loadSafetyAck, safetyFresh, saveSafetyAck } from "../game/safety.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError, Game } from "../net/useGame.js";
 import { Atmosphere } from "../ui/Atmosphere.js";
@@ -20,6 +21,7 @@ import {
 } from "../ui/Icons.js";
 import { initials } from "../ui/initials.js";
 import { ConnectionPill } from "./ConnectionPill.js";
+import { SafetyGate } from "./SafetyGate.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
@@ -93,7 +95,7 @@ function Stepper({
       <div className="stepper-ctl">
         <button
           className="icon-btn"
-          aria-label="-"
+          aria-label={t.decrease(label)}
           disabled={value <= min}
           onClick={() => onChange(Math.max(min, value - step))}
         >
@@ -105,7 +107,7 @@ function Stepper({
         </output>
         <button
           className="icon-btn"
-          aria-label="+"
+          aria-label={t.increase(label)}
           disabled={value >= max}
           onClick={() => onChange(Math.min(max, value + step))}
         >
@@ -193,6 +195,7 @@ export function Lobby({
   const meId = game.session!.playerId;
   const me = snap.players.find((p) => p.playerId === meId);
   const [sheet, setSheet] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const active = snap.players.filter((p) => p.status !== "left");
   const team = (id: TeamId) => active.filter((p) => p.teamId === id);
   const readyCount = active.filter((p) => p.ready).length;
@@ -331,7 +334,12 @@ export function Lobby({
               {t.unready}
             </button>
           ) : (
-            <button className="btn signal grow big" onClick={() => act(game.setReady(true))}>
+            <button
+              className="btn signal grow big"
+              onClick={() =>
+                safetyFresh(loadSafetyAck(), Date.now()) ? act(game.setReady(true)) : setSafetyOpen(true)
+              }
+            >
               {t.readyUp}
             </button>
           )}
@@ -347,6 +355,16 @@ export function Lobby({
         )}
       </footer>
 
+      {safetyOpen && (
+        <SafetyGate
+          onClose={() => setSafetyOpen(false)}
+          onAgree={() => {
+            saveSafetyAck(Date.now());
+            setSafetyOpen(false);
+            act(game.setReady(true));
+          }}
+        />
+      )}
       {sheet && (
         <SettingsSheet
           settings={snap.settings}

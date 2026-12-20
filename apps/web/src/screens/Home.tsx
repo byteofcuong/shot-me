@@ -6,6 +6,7 @@ import { loadNickname, saveNickname } from "../net/session.js";
 import { Atmosphere } from "../ui/Atmosphere.js";
 import { CodeInput } from "../ui/CodeInput.js";
 import { IconLab } from "../ui/Icons.js";
+import { InstallCard } from "../ui/InstallCard.js";
 import { Reticle, Wordmark } from "../ui/Logo.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 
@@ -85,6 +86,7 @@ export function Home({ game, initialCode, onError }: { game: Game; initialCode: 
           ))}
         </ul>
         <p className="note">{vi.safety}</p>
+        <InstallCard />
       </footer>
     </main>
   );

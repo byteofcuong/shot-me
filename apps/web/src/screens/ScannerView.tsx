@@ -2,6 +2,7 @@ import { PROFILE_TARGET_EMBEDDINGS, type PublicPlayer } from "@shot-me/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { attachCamera, stopCamera } from "../camera/camera.js";
 import { ScanCollector, assessFrame, type ScanGuidance } from "../game/scanSession.js";
+import { keepAwake } from "../game/feedback.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError } from "../net/useGame.js";
 import { IconCheck, IconClose } from "../ui/Icons.js";
@@ -215,6 +216,9 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     };
     rafRef.current = requestAnimationFrame(tick);
   }, [draw, send]);
+
+  // The phone is held up for a while here: keep the screen on (no-op without the Wake Lock API).
+  useEffect(() => keepAwake(), []);
 
   useEffect(() => {
     let alive = true;

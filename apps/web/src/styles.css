@@ -562,3 +562,81 @@ input {
   min-height: 100%;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
 }
+
+/* ---- PWA: install card, update banner (Phase 5) ------------------------------------------------ */
+
+.install-card {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 4px 12px;
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  text-align: left;
+}
+.install-icon {
+  border-radius: 11px;
+  box-shadow: 0 0 18px rgba(255, 74, 46, 0.3);
+}
+.install-body strong {
+  display: block;
+  font-size: 14px;
+}
+.install-body p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-dim);
+}
+.ios-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.install-actions {
+  grid-column: 2;
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.install-actions .btn {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid rgba(200, 255, 60, 0.4);
+  border-radius: 999px;
+  background: rgba(10, 14, 6, 0.94);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: rise-in 0.4s var(--ease-spring);
+}
+.update-banner .btn {
+  flex-direction: row;
+  gap: 6px;
+  border-radius: 999px;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}

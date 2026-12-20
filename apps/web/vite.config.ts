@@ -1,5 +1,12 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
+
+/**
+ * Bump when a file under public/models or public/mediapipe changes: those names carry no content hash, so the
+ * service worker keeps them cache-first under this versioned cache name (ADR 0006).
+ */
+const VISION_CACHE = "shotme-vision-v1";
 
 /**
  * js-aruco2 is pre-module JavaScript: each file reads and writes its API on the top-level `this`
@@ -23,7 +30,59 @@ export function arucoCommonJs(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [arucoCommonJs(), react()],
+  plugins: [
+    arucoCommonJs(),
+    react(),
+    VitePWA({
+      // Never reload under a player mid-match: the app asks, and only outside a match (ui/UpdateBanner).
+      registerType: "prompt",
+      injectRegister: false,
+      includeAssets: ["icons/favicon-32.png", "icons/apple-touch-icon.png", "icons/icon.svg"],
+      manifest: {
+        id: "/",
+        name: "Shot Me",
+        short_name: "Shot Me",
+        description: "Tử chiến đồng đội bằng camera điện thoại",
+        lang: "vi",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        orientation: "portrait",
+        background_color: "#04060a",
+        theme_color: "#04060a",
+        categories: ["games"],
+        icons: [
+          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: {
+        // App shell: hashed JS/CSS, woff2 fonts, the page and icons. The ~15 MB onnxruntime wasm (lab only) is
+        // left to the network; it is over the size limit anyway.
+        globPatterns: ["**/*.{js,css,html,woff2,svg}", "icons/*.png"],
+        globIgnores: ["**/ort*.js", "mediapipe/**", "models/**"],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [/^\/socket\.io/, /^\/health/],
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            // AI models and the MediaPipe wasm: big, unhashed, needed every match. Cache-first once fetched.
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && (url.pathname.startsWith("/models/") || url.pathname.startsWith("/mediapipe/")),
+            handler: "CacheFirst",
+            options: {
+              cacheName: VISION_CACHE,
+              expiration: { maxEntries: 20, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+              rangeRequests: true,
+            },
+          },
+        ],
+      },
+    }),
+  ],
   worker: { format: "es", plugins: () => [arucoCommonJs()] },
   server: { port: 5173 },
 });

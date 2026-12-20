@@ -5,6 +5,7 @@ import { Home } from "./screens/Home.js";
 import { Lobby } from "./screens/Lobby.js";
 import { PrintTags } from "./screens/PrintTags.js";
 import { MatchStage } from "./screens/MatchStage.js";
+import { UpdateBanner } from "./ui/UpdateBanner.js";
 import { useToast } from "./ui/useToast.js";
 import "./screens/screens.css";
 
@@ -43,9 +44,14 @@ function GameApp({ route }: { route: string }) {
     screen = <Home game={game} initialCode={inviteCode} onError={(m) => show(m)} />;
   }
 
+  // A new version waits for a quiet moment: never reload a player out of a running match.
+  const state = game.snapshot?.state;
+  const quiet = !state || state === "lobby" || state === "ended";
+
   return (
     <>
       {screen}
+      {quiet && <UpdateBanner />}
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">
           {toast.text}

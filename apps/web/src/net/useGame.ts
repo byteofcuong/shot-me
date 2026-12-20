@@ -78,6 +78,8 @@ export function useGame(): Game {
     // Wake the server first: a cold free-tier instance answers /health only once it has booted.
     const wake = async () => {
       for (let attempt = 0; !cancelled; attempt++) {
+        // No network at all (offline app start from the service worker): say so instead of "waking".
+        setConnection(navigator.onLine === false ? "offline" : "waking");
         try {
           const res = await fetch(`${url}/health`, { cache: "no-store" });
           if (res.ok) return;
