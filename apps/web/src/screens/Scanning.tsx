@@ -8,9 +8,11 @@ import { IconCheck, IconExit, IconScan, IconShield, IconWarn } from "../ui/Icons
 import { initials } from "../ui/initials.js";
 import { loadVision } from "../vision/runtime.js";
 import { ScannerView } from "./ScannerView.js";
+import { TagScannerView } from "./TagScannerView.js";
 import "./scan.css";
 
 const t = vi.scan;
+const tt = vi.tags;
 type AiState = "loading" | "ready" | "failed";
 
 function Avatar({ p }: { p: PublicPlayer }) {
@@ -21,14 +23,20 @@ function Avatar({ p }: { p: PublicPlayer }) {
   );
 }
 
-/** `scanning` stage: everyone gets an AppearanceProfile made by another player's rear camera. */
+/**
+ * `scanning` stage: everyone gets an AppearanceProfile made by another player's rear camera (fusion), or has the
+ * tag on their shirt read and bound by another player (apriltag, ADR 0005).
+ */
 export function Scanning({ game, onError }: { game: Game; onError: (message: string) => void }) {
   const snap = game.snapshot!;
   const me = game.session!.playerId;
   const [ai, setAi] = useState<AiState>("loading");
   const [scan, setScan] = useState<{ subject: PublicPlayer; stream: MediaStream } | null>(null);
+  const tagMode = snap.settings.detectionMode === "apriltag";
+  // Tag mode needs no appearance AI here (the pose model still warms up for combat): never block on it.
+  const blocked = !tagMode && ai === "failed";
 
-  // Start downloading the models right away, so they are warm when the camera opens.
+  // Start downloading the models right away, so they are warm when the camera opens (or, in tag mode, for combat).
   useEffect(() => {
     let alive = true;
     loadVision().then(
@@ -88,7 +96,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
         </button>
         <div className="scan-heading">
           <span className="kicker">{t.kicker}</span>
-          <h1 className="display scan-title">{t.title}</h1>
+          <h1 className="display scan-title">{tagMode ? tt.title : t.title}</h1>
         </div>
       </header>
 
@@ -98,7 +106,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
             <span key={p.playerId} className={`cell tc-${p.teamId} ${p.status === "profiled" ? "on" : ""}`} />
           ))}
         </div>
-        <span className="kicker">{t.progress(doneCount, players.length)}</span>
+        <span className="kicker">{(tagMode ? tt.progress : t.progress)(doneCount, players.length)}</span>
       </div>
 
       {subject && (
@@ -108,10 +116,13 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
         >
           <div className="mission-head">
             <span className="kicker">{t.mission}</span>
-            <span className={`ai-chip ai-${ai}`} title={ai === "failed" ? t.aiFailed : undefined}>
-              <span className="dot" />
-              {ai === "loading" ? t.aiLoading : ai === "ready" ? t.aiReady : t.aiFailed}
-            </span>
+            {!tagMode && (
+              <span className={`ai-chip ai-${ai}`} title={ai === "failed" ? t.aiFailed : undefined}>
+                <span className="dot" />
+                {ai === "loading" ? t.aiLoading : ai === "ready" ? t.aiReady : t.aiFailed}
+              </span>
+            )}
+            {tagMode && subject.tagId !== null && <span className="tag-chip display">#{subject.tagId}</span>}
           </div>
           <div className="mission-target">
             <Avatar p={subject} />
@@ -136,13 +147,13 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
             </>
           ) : (
             <>
-              <p className="mission-hint">{t.missionHint(subject.nickname)}</p>
+              <p className="mission-hint">{(tagMode ? tt.missionHint : t.missionHint)(subject.nickname)}</p>
               <button
                 className="btn primary big mission-go"
                 onClick={() => void open(subject)}
-                disabled={ai === "failed"}
+                disabled={blocked}
               >
-                <IconScan size={22} /> {t.openCamera}
+                <IconScan size={22} /> {tagMode ? tt.openCamera : t.openCamera}
               </button>
             </>
           )}
@@ -160,11 +171,11 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
           <div className="you-body">
             <span className="kicker">{t.yourTurn}</span>
             {self.status === "profiled" ? (
-              <strong>{t.youDone}</strong>
+              <strong>{tagMode && self.tagId !== null ? tt.youDone(self.tagId) : t.youDone}</strong>
             ) : (
               <>
                 {scanner && <strong>{t.scannedBy(scanner.nickname)}</strong>}
-                <p>{t.poseHint}</p>
+                <p>{tagMode ? tt.poseHint : t.poseHint}</p>
               </>
             )}
           </div>
@@ -189,7 +200,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
                 </span>
                 {done ? (
                   <span className="roster-ok">
-                    <IconCheck size={14} /> {t.done}
+                    <IconCheck size={14} /> {tagMode && p.tagId !== null ? `#${p.tagId}` : t.done}
                   </span>
                 ) : !p.connected ? (
                   <span className="roster-wait">{t.offline}</span>
@@ -199,7 +210,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
                   <button
                     className="btn small roster-scan"
                     onClick={() => void open(p)}
-                    disabled={ai === "failed"}
+                    disabled={blocked}
                   >
                     {t.scanThis}
                   </button>
@@ -212,7 +223,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
 
       <footer className="scan-notes rise" style={{ ["--i" as string]: 5 }}>
         <p>
-          <IconShield size={16} /> {t.privacy}
+          <IconShield size={16} /> {tagMode ? tt.privacy : t.privacy}
         </p>
         <p className="warn">
           <IconWarn size={16} /> {vi.safety}
@@ -224,7 +235,16 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
         )}
       </footer>
 
-      {scan && (
+      {scan && tagMode && (
+        <TagScannerView
+          key={scan.subject.playerId}
+          subject={scan.subject}
+          stream={scan.stream}
+          submit={(tagId) => game.scanTag(scan.subject.playerId, tagId)}
+          onClose={() => setScan(null)}
+        />
+      )}
+      {scan && !tagMode && (
         <ScannerView
           key={scan.subject.playerId}
           subject={scan.subject}

@@ -170,6 +170,7 @@ function SettingsSheet({
               </button>
             ))}
           </div>
+          {settings.detectionMode === "apriltag" && <p className="sheet-note">{vi.tags.printHint}</p>}
         </div>
         <button className="btn primary" onClick={onClose}>
           {t.done}
@@ -299,6 +300,12 @@ export function Lobby({
             {t.respawn} <b className="display">{snap.settings.respawnSec}</b> {t.unitSec}
           </span>
           <span>{t.modes[snap.settings.detectionMode]}</span>
+          {snap.settings.detectionMode === "apriltag" && (
+            // New tab: leaving this page would drop the lobby connection.
+            <a className="print-link" href="#/print" target="_blank" rel="noopener">
+              {vi.tags.printLink} ↗
+            </a>
+          )}
         </div>
         {isHost && (
           <button className="btn small ghost" onClick={() => setSheet(true)}>

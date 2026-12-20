@@ -535,3 +535,75 @@
     animation: none;
   }
 }
+
+/* ============================== TAG MODE (Phase 4) ============================== */
+
+.tag-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--signal);
+  border-radius: 6px;
+  font-size: 15px;
+  color: var(--signal);
+  text-shadow: 0 0 10px var(--signal-glow);
+}
+
+.ring-label .tag-id {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+/* Square aiming frame: put the shirt tag inside it. */
+.tag-frame {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: min(58vw, 260px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.tag-frame i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 0 solid rgba(255, 255, 255, 0.75);
+  transition: border-color 0.25s;
+}
+.tag-frame i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-width: 3px 0 0 3px;
+}
+.tag-frame i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-width: 3px 3px 0 0;
+}
+.tag-frame i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 3px 3px;
+}
+.tag-frame i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-width: 0 3px 3px 0;
+}
+.tag-scanner.is-good .tag-frame i,
+.tag-scanner.phase-saved .tag-frame i {
+  border-color: var(--signal);
+  filter: drop-shadow(0 0 6px var(--signal-glow));
+}
+.tag-scanner.phase-reading:not(.is-good) .tag-frame {
+  animation: tag-breathe 1.8s ease-in-out infinite;
+}
+@keyframes tag-breathe {
+  50% {
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag-scanner .tag-frame {
+    animation: none !important;
+  }
+}

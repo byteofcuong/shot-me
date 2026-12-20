@@ -38,8 +38,12 @@ import {
 } from "../ui/Icons.js";
 import { cropPerson } from "../vision/crop.js";
 import { loadVision, type VisionKit } from "../vision/runtime.js";
+import { pickTag, type AimedTag } from "../vision/tags/pick.js";
+import { TagReader } from "../vision/tags/reader.js";
+import type { Tag } from "../vision/tags/types.js";
 import type { Person } from "../vision/types.js";
 import { coverTransform, findAimed, headBox, hitZoneAt } from "../vision/zones.js";
+import { drawTag } from "./tagOverlay.js";
 import "./combat.css";
 
 const t = vi.combat;
@@ -58,7 +62,10 @@ type Phase = "arm" | "starting" | "ready" | "error";
 interface Aim {
   locked: boolean;
   zone: HitZone | null;
+  /** apriltag mode: the tag in the crosshair. */
+  tagId: number | null;
 }
+const NO_AIM: Aim = { locked: false, zone: null, tagId: null };
 interface FeedItem {
   id: number;
   killer: PublicPlayer | undefined;
@@ -97,11 +104,15 @@ export function Combat({ game }: { game: Game }) {
   const me = snap.players.find((p) => p.playerId === meId)!;
   const live = snap.state === "live";
   const dead = me.status === "dead";
+  const tagMode = snap.settings.detectionMode === "apriltag";
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const kitRef = useRef<VisionKit | null>(null);
+  const readerRef = useRef<TagReader | null>(null);
+  /** Latest tags read in the background (apriltag mode), for the lock indicator. */
+  const tagsRef = useRef<Tag[]>([]);
   const sensorsRef = useRef<GeoSensors | null>(null);
   const rafRef = useRef(0);
   const tsRef = useRef(0);
@@ -114,7 +125,7 @@ export function Combat({ game }: { game: Game }) {
   const [compassOff, setCompassOff] = useState(false);
   const [weapon, setWeapon] = useState<WeaponId>("rifle");
   const [arsenal, setArsenal] = useState<Arsenal>(fullArsenal);
-  const [aim, setAim] = useState<Aim>({ locked: false, zone: null });
+  const [aim, setAim] = useState<Aim>(NO_AIM);
   const [fired, setFired] = useState(0);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [hurt, setHurt] = useState(0);
@@ -138,7 +149,7 @@ export function Combat({ game }: { game: Game }) {
 
   // ---- camera, AI and sensors -------------------------------------------------------------------------
 
-  const draw = useCallback((persons: Person[], aimed: number) => {
+  const draw = useCallback((persons: Person[], aimed: number, tags: readonly Tag[], aimedTag: AimedTag | null) => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video) return;
@@ -199,11 +210,17 @@ export function Combat({ game }: { game: Game }) {
       }
       ctx.restore();
     });
+    for (const tag of tags) {
+      const owner = live$.current.snap.players.find((p) => p.tagId === tag.id);
+      // The aimed tag's owner is named in the chip under the crosshair; label only the others.
+      const aimedAt = tag === aimedTag?.tag;
+      drawTag(ctx, tag, map, aimedAt, aimedAt ? null : (owner?.nickname ?? `#${tag.id}`));
+    }
   }, []);
 
   const loop = useCallback(() => {
     let last = 0;
-    let shown: Aim = { locked: false, zone: null };
+    let shown: Aim = NO_AIM;
     const tick = (frameNow: number) => {
       rafRef.current = requestAnimationFrame(tick);
       const video = videoRef.current;
@@ -214,10 +231,23 @@ export function Combat({ game }: { game: Game }) {
       try {
         const { persons } = kit.detector.detect(video, nextTs());
         const i = findAimed(persons, CENTER);
-        const zone = i >= 0 ? hitZoneAt(persons[i]!, CENTER) : null;
-        draw(persons, i);
-        if (zone !== shown.zone) {
-          shown = { locked: zone !== null, zone };
+        let next: Aim = { locked: i >= 0, zone: i >= 0 ? hitZoneAt(persons[i]!, CENTER) : null, tagId: null };
+        let aimedTag: AimedTag | null = null;
+        const reader = readerRef.current;
+        if (reader) {
+          // Tags are read off the main thread; the HUD uses the latest finished read (one frame behind at most).
+          reader.read(video).then(
+            (tags) => (tagsRef.current = tags),
+            () => (tagsRef.current = []),
+          );
+          aimedTag = pickTag(tagsRef.current, persons, CENTER);
+          next = aimedTag
+            ? { locked: true, zone: aimedTag.hitZone, tagId: aimedTag.tag.id }
+            : NO_AIM;
+        }
+        draw(persons, i, reader ? tagsRef.current : [], aimedTag);
+        if (next.zone !== shown.zone || next.tagId !== shown.tagId || next.locked !== shown.locked) {
+          shown = next;
           setAim(shown);
         }
       } catch (e) {
@@ -241,6 +271,7 @@ export function Combat({ game }: { game: Game }) {
       void orientation.then((p) => setCompassOff(p !== "granted"));
       const [kit] = await Promise.all([loadVision(), attachCamera(videoRef.current!, stream)]);
       kitRef.current = kit;
+      if (live$.current.snap.settings.detectionMode === "apriltag") readerRef.current = new TagReader();
       setPhase("ready");
       loop();
     } catch (e) {
@@ -258,6 +289,7 @@ export function Combat({ game }: { game: Game }) {
       cancelAnimationFrame(rafRef.current);
       if (autoRef.current !== null) window.clearInterval(autoRef.current);
       sensorsRef.current?.stop();
+      readerRef.current?.close();
       stopCamera(streamRef.current, video);
     };
   }, []);
@@ -381,16 +413,22 @@ export function Combat({ game }: { game: Game }) {
     setFired((f) => f + 1);
     if (after.reloadEndsAt !== null) window.setTimeout(() => sfx.reload(), 250);
 
-    // What is under the crosshair on this very frame: pose → zone → appearance embedding (never the image).
-    let target: Pick<ShotClaim, "targetEmbedding" | "bbox" | "hitZone"> = {
+    // What is under the crosshair on this very frame: pose → zone → appearance embedding (never the image), or in
+    // apriltag mode pose → zone + the tag that person wears (only its number leaves the phone).
+    let target: Pick<ShotClaim, "targetEmbedding" | "bbox" | "hitZone" | "tagId"> = {
       targetEmbedding: null,
       bbox: null,
       hitZone: null,
+      tagId: null,
     };
     try {
       const { persons } = kit.detector.detect(video, nextTs());
+      const reader = readerRef.current;
       const i = findAimed(persons, CENTER);
-      if (i >= 0) {
+      if (reader) {
+        const picked = pickTag(await reader.read(video), persons, CENTER);
+        if (picked) target = { ...target, hitZone: picked.hitZone, tagId: picked.tag.id };
+      } else if (i >= 0) {
         const p = persons[i]!;
         const vector = await kit.embedder.embed(cropPerson(video, p));
         const r4 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 1e4) / 1e4;
@@ -398,6 +436,7 @@ export function Combat({ game }: { game: Game }) {
           targetEmbedding: compactEmbedding(vector),
           bbox: { x: r4(p.bbox.x), y: r4(p.bbox.y), w: r4(p.bbox.w), h: r4(p.bbox.h) },
           hitZone: hitZoneAt(p, CENTER),
+          tagId: null,
         };
       }
     } catch (e) {
@@ -444,6 +483,8 @@ export function Combat({ game }: { game: Game }) {
   const zoom = phase === "ready" && weapon === "sniper" ? spec.zoom : 1;
   const hp = me.vitals.hp;
   const respawnLeft = me.vitals.respawnAt ? Math.max(0, me.vitals.respawnAt - serverNow) : 0;
+  const aimOwner = aim.tagId === null ? undefined : snap.players.find((p) => p.tagId === aim.tagId);
+  const aimAlly = aimOwner !== undefined && aimOwner.teamId === me.teamId;
   const leader =
     snap.scores.red === snap.scores.blue ? null : snap.scores.red > snap.scores.blue ? "red" : "blue";
 
@@ -475,7 +516,7 @@ export function Combat({ game }: { game: Game }) {
     <div
       className={`combat tc-${me.teamId} phase-${phase} ${live ? "is-live" : "is-countdown"} ${dead ? "is-dead" : ""} ${
         aim.locked ? "is-locked" : ""
-      } weapon-${weapon}`}
+      } ${aimAlly ? "aim-ally" : ""} weapon-${weapon}`}
     >
       <div className="combat-view" style={{ transform: `scale(${zoom})` }}>
         <video ref={videoRef} className="combat-video" playsInline muted />
@@ -544,6 +585,13 @@ export function Combat({ game }: { game: Game }) {
           </svg>
         </div>
         <span className="aim-label display">{aim.zone ? t.zones[aim.zone] : ""}</span>
+        {tagMode && aim.tagId !== null && (
+          <span className={`aim-target ${aimOwner ? `tc-${aimOwner.teamId}` : "unknown"}`}>
+            <span className="team-dot" />
+            {aimOwner ? (aimAlly ? `${vi.tags.teammate} · ${aimOwner.nickname}` : aimOwner.nickname) : vi.tags.unknownTag(aim.tagId)}
+            <em className="display">#{aim.tagId}</em>
+          </span>
+        )}
         {markers.map((m) => (
           <div key={m.id} className={`hit-marker ${m.head ? "head" : ""} ${m.kill ? "kill" : ""}`}>
             <svg viewBox="0 0 60 60">

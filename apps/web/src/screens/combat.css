@@ -377,6 +377,55 @@
   color: var(--accent);
 }
 
+/* apriltag mode: who wears the tag in the crosshair. */
+.aim-target {
+  position: absolute;
+  left: 50%;
+  top: 66px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid var(--tc, var(--line));
+  border-radius: 999px;
+  background: rgba(8, 10, 14, 0.72);
+  box-shadow: 0 0 14px var(--tg, transparent);
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  animation: aim-target-in 0.18s var(--ease-out);
+}
+.aim-target .team-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tc, var(--fg-dim));
+  box-shadow: 0 0 8px var(--tg, transparent);
+}
+.aim-target em {
+  font-style: normal;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.aim-target.unknown {
+  color: var(--fg-dim);
+}
+@keyframes aim-target-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+.aim-ally .reticle {
+  color: #9fd8ff;
+  filter: drop-shadow(0 0 8px rgba(120, 200, 255, 0.6));
+}
+.aim-ally .aim-label {
+  color: #9fd8ff;
+}
+
 .hit-marker {
   position: absolute;
   left: -30px;

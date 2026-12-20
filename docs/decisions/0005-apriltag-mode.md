@@ -38,6 +38,23 @@ ADR 0001 giữ AprilTag làm chế độ cho nhóm muốn nhận diện chắc c
    - Ưu tiên mã nằm trong khung người có tâm ngắm (pose); nhiều mã thì lấy mã gần tâm nhất.
    - Không thấy người (ví dụ đứng quá gần) thì lấy mã có ô vuông chứa tâm ngắm.
 
+## Ghi chú triển khai
+
+- **Giải mã bit tự viết** (`apps/web/src/vision/tags/decode.ts`). Bộ giải mã gốc của js-aruco2 chỉ đọc được mã
+  ≥ 8 px/ô, tức khoảng 2,5 m với mã 18 cm.
+  - Mình chỉ dùng của thư viện: tìm đường viền, tìm tứ giác ứng viên, và bảng mã.
+  - Phần đọc bit: lấy mẫu 3×3 ở tâm mỗi ô qua homography.
+  - Ngưỡng sáng/tối = trung điểm giữa độ sáng viền đen và vùng trắng quanh mã.
+  - Kết quả với ảnh tổng hợp: đọc được từ 2,5 px/ô ở mọi góc xoay đã thử.
+    Trang in PDF thu nhỏ vẫn đọc được ở 22 px cho cả mã, khoảng 8 m với camera 1280 px.
+- **js-aruco2 gắn API vào `this` ở cấp module.** Đóng gói thành ES module thì `this` là undefined.
+  - Cách xử lý: plugin Vite `arucoCommonJs` (`apps/web/vite.config.ts`) đổi các dòng đó sang `exports` / `require`.
+  - Plugin áp cho cả bundle chính và worker.
+- **Trang in `#/print`.**
+  - Ô đen 18 cm, lề giấy 1,5 cm làm vùng trắng quanh mã.
+  - Đã đo trên PDF xuất từ Chromium: đúng 18,0 cm.
+  - Trang in không kết nối server. Link ở sảnh mở tab mới để không rớt kết nối phòng.
+
 ## Hệ quả
 
 - Tầm bắn bị giới hạn bởi kích thước mã. Ở 1280×720, ô 18 cm cần khoảng ≥ 20 px để đọc, tức khoảng 8 m.

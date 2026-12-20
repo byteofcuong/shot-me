@@ -672,3 +672,16 @@
     filter: blur(0);
   }
 }
+
+/* apriltag mode: where to print the shirt tags. */
+.print-link {
+  flex-basis: 100%;
+  color: var(--signal);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sheet-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--fg-dim);
+}

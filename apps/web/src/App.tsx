@@ -3,6 +3,7 @@ import { LabPage } from "./lab/LabPage.js";
 import { useGame } from "./net/useGame.js";
 import { Home } from "./screens/Home.js";
 import { Lobby } from "./screens/Lobby.js";
+import { PrintTags } from "./screens/PrintTags.js";
 import { MatchStage } from "./screens/MatchStage.js";
 import { useToast } from "./ui/useToast.js";
 import "./screens/screens.css";
@@ -17,10 +18,11 @@ function useHashRoute(): string {
   return route;
 }
 
-/** The lab never connects to the game server, so it lives outside GameApp. */
+/** The lab and the print page never connect to the game server, so they live outside GameApp. */
 export function App() {
   const route = useHashRoute();
   if (route.startsWith("/lab")) return <LabPage />;
+  if (route.startsWith("/print")) return <PrintTags />;
   return <GameApp route={route} />;
 }
 

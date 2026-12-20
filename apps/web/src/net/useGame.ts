@@ -42,6 +42,8 @@ export interface Game {
   startMatch(): Promise<ActionError | null>;
   /** Sends the AppearanceProfile this phone made of `subjectId` (numbers only, never images). */
   submitProfile(subjectId: string, embeddings: number[][], embedderVersion: string): Promise<ActionError | null>;
+  /** Binds the tag this phone read on `subjectId`'s shirt (apriltag mode). */
+  scanTag(subjectId: string, tagId: number): Promise<ActionError | null>;
   returnToLobby(): Promise<ActionError | null>;
   /** Listens to a combat event; returns the unsubscribe function. */
   on<E extends CombatEventName>(event: E, handler: CombatHandler<E>): () => void;
@@ -185,6 +187,7 @@ export function useGame(): Game {
       startMatch: () => simple("StartMatch", {}),
       submitProfile: (subjectId, embeddings, embedderVersion) =>
         simple("ProfileSubmitted", { subjectId, embeddings, embedderVersion }),
+      scanTag: (subjectId, tagId) => simple("TagScanned", { subjectId, tagId }),
       returnToLobby: () => simple("ReturnToLobby", {}),
       on,
       fire: (claim) => ammoCall("ShotClaim", claim),
