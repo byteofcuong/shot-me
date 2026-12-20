@@ -5,8 +5,8 @@ import { Server as SocketServer } from "socket.io";
 import { RoomManager } from "./rooms/manager.js";
 
 export interface AppOptions {
-  /** Allowed web origins. Empty = allow any (dev only). */
-  corsOrigins: string[];
+  /** Allowed web origins (exact or pattern). Empty = allow any (dev only). */
+  corsOrigins: Array<string | RegExp>;
   logger?: boolean;
 }
 
