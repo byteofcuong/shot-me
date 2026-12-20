@@ -31,6 +31,9 @@ export interface Game {
   setReady(ready: boolean): Promise<ActionError | null>;
   updateSettings(patch: Partial<MatchSettings>): Promise<ActionError | null>;
   startMatch(): Promise<ActionError | null>;
+  /** Sends the AppearanceProfile this phone made of `subjectId` (numbers only, never images). */
+  submitProfile(subjectId: string, embeddings: number[][], embedderVersion: string): Promise<ActionError | null>;
+  returnToLobby(): Promise<ActionError | null>;
 }
 
 const ACK_TIMEOUT_MS = 8000;
@@ -142,6 +145,9 @@ export function useGame(): Game {
       setReady: (ready) => simple("SetReady", { ready }),
       updateSettings: (patch) => simple("UpdateSettings", patch),
       startMatch: () => simple("StartMatch", {}),
+      submitProfile: (subjectId, embeddings, embedderVersion) =>
+        simple("ProfileSubmitted", { subjectId, embeddings, embedderVersion }),
+      returnToLobby: () => simple("ReturnToLobby", {}),
     }),
     [connection, session, snapshot, clockOffset, enter, call, simple, remember],
   );

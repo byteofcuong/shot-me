@@ -16,6 +16,7 @@ import {
   type PlayerStatus,
   type PublicPlayer,
   type RoomSnapshot,
+  type ScanAssignment,
   type TeamId,
 } from "@shot-me/shared";
 
@@ -40,6 +41,14 @@ export interface Room {
   players: PlayerRecord[];
   countdownEndsAt: number | null;
   endsAt: number | null;
+  /** Who should scan whom; only meaningful during `scanning`. */
+  scanAssignments: ScanAssignment[];
+  /**
+   * Locked by the first accepted AppearanceProfile of a match, so all profiles in the room are comparable
+   * (ontology I9). The embeddings themselves live outside the room, in the server's profile store.
+   */
+  embedderVersion: string | null;
+  embeddingDim: number | null;
 }
 
 export interface Ids {
@@ -102,6 +111,9 @@ export function createRoom(roomCode: string, nickname: string, ids: Ids, now: nu
     players: [newPlayer(null, nickname, ids, "red", now)],
     countdownEndsAt: null,
     endsAt: null,
+    scanAssignments: [],
+    embedderVersion: null,
+    embeddingDim: null,
   };
 }
 
@@ -133,7 +145,7 @@ function withPlayer(room: Room, playerId: string, fn: (room: Room, p: PlayerReco
   return fn(next, p);
 }
 
-export function leaveRoom(room: Room, playerId: string): Result {
+export function leaveRoom(room: Room, playerId: string, now: number): Result {
   return withPlayer(room, playerId, (next, p) => {
     if (next.state === "lobby") next.players = next.players.filter((x) => x.playerId !== playerId);
     else {
@@ -142,6 +154,7 @@ export function leaveRoom(room: Room, playerId: string): Result {
     }
     if (next.hostId === playerId) next.hostId = "";
     migrateHost(next);
+    if (next.state === "scanning") return done(next, settleScanning(next, now));
     return done(next);
   });
 }
@@ -192,21 +205,90 @@ export function startMatch(room: Room, playerId: string): Result {
     if (active(next).some((p) => !p.ready || !p.connected)) return fail("not-ready");
     next.state = "scanning";
     for (const p of active(next)) p.status = "joined";
+    next.scanAssignments = assignScans(active(next));
+    next.embedderVersion = null;
+    next.embeddingDim = null;
     return done(next, [stateChange(next)]);
   });
 }
 
-/** Phase 2 calls this when a player's AppearanceProfile is accepted. Starts the countdown once all are profiled. */
-export function markProfiled(room: Room, subjectId: string, now: number): Result {
-  return withPlayer(room, subjectId, (next, p) => {
+/**
+ * A ring over the players in join order: each one scans the next, so everyone scans exactly one other
+ * person and is scanned by exactly one. Needs at least two players (both teams are non-empty).
+ */
+export function assignScans(players: readonly PlayerRecord[]): ScanAssignment[] {
+  const ring = [...players].sort((a, b) => a.joinedAt - b.joinedAt);
+  if (ring.length < 2) return [];
+  return ring.map((p, i) => ({ scannerId: p.playerId, subjectId: ring[(i + 1) % ring.length]!.playerId }));
+}
+
+/**
+ * Accepts the AppearanceProfile that `scannerId` made of `subjectId` (embeddings already validated and
+ * normalised by the caller). Re-scanning overwrites. Starts the countdown once everyone is profiled.
+ */
+export function submitProfile(
+  room: Room,
+  scannerId: string,
+  subjectId: string,
+  embedderVersion: string,
+  embeddingDim: number,
+  now: number,
+): Result {
+  return withPlayer(room, scannerId, (next) => {
     if (next.state !== "scanning") return fail("bad-state");
-    p.status = "profiled";
-    if (active(next).every((x) => x.status === "profiled")) {
-      next.state = "countdown";
-      next.countdownEndsAt = now + COUNTDOWN_SEC * 1000;
-      return done(next, [stateChange(next)]);
+    if (subjectId === scannerId) return fail("invalid"); // I14: nobody profiles themselves
+    const subject = active(next).find((p) => p.playerId === subjectId);
+    if (!subject) return fail("not-in-room");
+    if (next.embedderVersion !== null && (next.embedderVersion !== embedderVersion || next.embeddingDim !== embeddingDim)) {
+      return fail("bad-profile"); // I9
     }
-    return done(next);
+    next.embedderVersion = embedderVersion;
+    next.embeddingDim = embeddingDim;
+    subject.status = "profiled";
+    return done(next, settleScanning(next, now));
+  });
+}
+
+/** After the roster or a profile changed during `scanning`: back to the lobby, on to the countdown, or stay. */
+function settleScanning(room: Room, now: number): MatchStateChanged[] {
+  if (teamOf(room, "red").length === 0 || teamOf(room, "blue").length === 0) {
+    resetToLobby(room);
+    return [stateChange(room)];
+  }
+  if (active(room).every((p) => p.status === "profiled")) {
+    room.state = "countdown";
+    room.countdownEndsAt = now + COUNTDOWN_SEC * 1000;
+    room.scanAssignments = [];
+    return [stateChange(room)];
+  }
+  // Someone left: rebuild the ring so nobody waits for a scanner who is gone.
+  const ring = assignScans(active(room));
+  if (ring.length !== room.scanAssignments.length) room.scanAssignments = ring;
+  return [];
+}
+
+function resetToLobby(room: Room): void {
+  room.state = "lobby";
+  room.countdownEndsAt = null;
+  room.endsAt = null;
+  room.scanAssignments = [];
+  room.embedderVersion = null;
+  room.embeddingDim = null;
+  room.players = room.players.filter((p) => p.status !== "left");
+  for (const p of room.players) {
+    p.status = "joined";
+    p.ready = false;
+  }
+  migrateHost(room);
+}
+
+/** Host sends everyone back to the lobby from `scanning`, `countdown` or `ended` (a new round). */
+export function returnToLobby(room: Room, playerId: string): Result {
+  return withPlayer(room, playerId, (next) => {
+    if (next.hostId !== playerId) return fail("not-host");
+    if (next.state !== "scanning" && next.state !== "countdown" && next.state !== "ended") return fail("bad-state");
+    resetToLobby(next);
+    return done(next, [stateChange(next)]);
   });
 }
 
@@ -257,6 +339,7 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     players,
     countdownEndsAt: room.countdownEndsAt,
     endsAt: room.endsAt,
+    scanAssignments: room.state === "scanning" ? room.scanAssignments : [],
     serverTime: now,
   };
 }

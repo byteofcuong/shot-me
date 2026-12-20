@@ -19,3 +19,10 @@ export const IconLab = ({ size = 18 }: P) =>
   svg(size, <><path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3" /><path d="M7 15h10" /></>);
 export const IconWifiOff = ({ size = 16 }: P) =>
   svg(size, <><path d="M2 2l20 20" /><path d="M8.5 16.5a5 5 0 0 1 7 0" /><path d="M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.3-1.6" /><circle cx="12" cy="20" r="1" fill="currentColor" /></>);
+export const IconShield = ({ size = 16 }: P) =>
+  svg(size, <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3zM9 12l2 2 4-4" />);
+export const IconWarn = ({ size = 16 }: P) =>
+  svg(size, <path d="M12 4l9 16H3L12 4zM12 10v4M12 17.5v.01" />);
+export const IconClose = ({ size = 20 }: P) => svg(size, <path d="M6 6l12 12M18 6L6 18" />);
+export const IconScan = ({ size = 20 }: P) =>
+  svg(size, <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 12h8" />);

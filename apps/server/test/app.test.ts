@@ -116,6 +116,61 @@ describe("rooms over sockets", () => {
     await hostMoved;
   });
 
+  it("scans profiles over sockets: server keeps them private, counts down, and drops them on lobby (I8, I13)", async () => {
+    const a = await client();
+    const room = joined(await a.emitWithAck("CreateRoom", { nickname: "A" }));
+    const b = await client();
+    const bj = joined(await b.emitWithAck("JoinRoom", { roomCode: room.roomCode, nickname: "B" }));
+    await a.emitWithAck("SetReady", { ready: true });
+    await b.emitWithAck("SetReady", { ready: true });
+
+    const scanning = snapshot(a, (s) => s.state === "scanning");
+    expect(await a.emitWithAck("StartMatch", {})).toEqual({ ok: true });
+    const snap = await scanning;
+    expect(snap.scanAssignments).toEqual([
+      { scannerId: room.playerId, subjectId: bj.playerId },
+      { scannerId: bj.playerId, subjectId: room.playerId },
+    ]);
+
+    const vec = (k: number) => Array.from({ length: 64 }, (_, i) => Math.cos(i * k) + 2);
+    const embeddings = Array.from({ length: 10 }, (_, k) => vec(k + 1));
+    const profile = { subjectId: bj.playerId, embedderVersion: "test-v1", embeddings };
+
+    expect(await a.emitWithAck("ProfileSubmitted", { ...profile, embeddings: embeddings.slice(0, 3) })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+    const zero = embeddings.map((e, i) => (i === 0 ? e.map(() => 0) : e));
+    expect(await a.emitWithAck("ProfileSubmitted", { ...profile, embeddings: zero })).toEqual({ ok: false, error: "bad-profile" });
+    expect(await a.emitWithAck("ProfileSubmitted", { ...profile, subjectId: room.playerId })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+
+    const seen: string[] = [];
+    b.onAny((_event, payload) => seen.push(JSON.stringify(payload)));
+    expect(await a.emitWithAck("ProfileSubmitted", profile)).toEqual({ ok: true });
+    const stored = app.rooms.getProfiles(room.roomCode).get(bj.playerId)!;
+    expect(stored.scannedBy).toBe(room.playerId);
+    expect(stored.embeddings).toHaveLength(10);
+    expect(Math.hypot(...stored.embeddings[0]!)).toBeCloseTo(1, 5);
+
+    expect(await b.emitWithAck("ProfileSubmitted", { ...profile, subjectId: room.playerId, embedderVersion: "other" })).toEqual({
+      ok: false,
+      error: "bad-profile",
+    });
+    const countdown = snapshot(a, (s) => s.state === "countdown");
+    expect(await b.emitWithAck("ProfileSubmitted", { ...profile, subjectId: room.playerId })).toEqual({ ok: true });
+    await countdown;
+    expect(seen.join()).not.toContain(String(embeddings[0]![1]).slice(0, 8)); // no embedding ever broadcast
+
+    const lobby = snapshot(a, (s) => s.state === "lobby");
+    expect(await b.emitWithAck("ReturnToLobby", {})).toEqual({ ok: false, error: "not-host" });
+    expect(await a.emitWithAck("ReturnToLobby", {})).toEqual({ ok: true });
+    await lobby;
+    expect(app.rooms.getProfiles(room.roomCode).size).toBe(0);
+  });
+
   it("deletes a room when its last player leaves", async () => {
     const before = app.rooms.roomCount;
     const c = await client();

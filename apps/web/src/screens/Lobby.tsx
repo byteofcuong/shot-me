@@ -18,15 +18,11 @@ import {
   IconSwap,
   IconWifiOff,
 } from "../ui/Icons.js";
+import { initials } from "../ui/initials.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
-}
 
 function PlayerSlot({ p, me, i }: { p: PublicPlayer | undefined; me: string; i: number }) {
   if (!p) {

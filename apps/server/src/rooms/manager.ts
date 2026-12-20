@@ -2,6 +2,7 @@ import {
   CreateRoomSchema,
   EmptySchema,
   JoinRoomSchema,
+  ProfileSubmittedSchema,
   ResumeSessionSchema,
   SetReadySchema,
   SetTeamSchema,
@@ -15,6 +16,7 @@ import {
 import type { Server, Socket } from "socket.io";
 import type { z } from "zod";
 import * as rules from "../rules/engine.js";
+import { normalizeEmbeddings, type AppearanceProfile } from "../rules/profile.js";
 import { newPlayerId, newRoomCode, newToken } from "./ids.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -37,6 +39,8 @@ export class RoomManager {
   private readonly seats = new Map<string, Seat>();
   /** `${roomCode}/${playerId}` → socket.id currently representing the player */
   private readonly sockets = new Map<string, string>();
+  /** roomCode → playerId → AppearanceProfile. Server-only (I8); dropped on `ended`/`lobby` and room deletion (I13). */
+  private readonly profiles = new Map<string, Map<string, AppearanceProfile>>();
   private readonly timer: NodeJS.Timeout;
 
   constructor(
@@ -56,9 +60,14 @@ export class RoomManager {
     return this.rooms.size;
   }
 
-  /** For tests and future phases (scanning, shooting). */
+  /** For tests and future phases (shooting). */
   getRoom(roomCode: string): rules.Room | undefined {
     return this.rooms.get(roomCode);
+  }
+
+  /** AppearanceProfiles of a room, for hit decisions (Phase 3) and tests. Never sent to clients. */
+  getProfiles(roomCode: string): ReadonlyMap<string, AppearanceProfile> {
+    return this.profiles.get(roomCode) ?? new Map();
   }
 
   tickAll(): void {
@@ -72,9 +81,11 @@ export class RoomManager {
     if (result.room === before) return { ok: true }; // tick with no change
     if (rules.isEmpty(result.room)) {
       this.rooms.delete(roomCode);
+      this.profiles.delete(roomCode);
       return { ok: true };
     }
     this.rooms.set(roomCode, result.room);
+    if (result.room.state === "lobby" || result.room.state === "ended") this.profiles.delete(roomCode);
     const room = this.io.to(channel(roomCode));
     for (const ev of result.events) room.emit("MatchStateChanged", ev);
     room.emit("RoomSnapshot", rules.toSnapshot(result.room, this.now()));
@@ -149,7 +160,7 @@ export class RoomManager {
 
     on("LeaveRoom", EmptySchema, () =>
       seated(({ roomCode, playerId }, room) => {
-        const ack = this.commit(roomCode, rules.leaveRoom(room, playerId));
+        const ack = this.commit(roomCode, rules.leaveRoom(room, playerId, this.now()));
         this.unseat(socket, false);
         return ack;
       }),
@@ -167,6 +178,20 @@ export class RoomManager {
       rules.updateSettings(room, pid, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))),
     );
     simple("StartMatch", EmptySchema, (room, pid) => rules.startMatch(room, pid));
+    simple("ReturnToLobby", EmptySchema, (room, pid) => rules.returnToLobby(room, pid));
+
+    on("ProfileSubmitted", ProfileSubmittedSchema, ({ subjectId, embedderVersion, embeddings }) =>
+      seated(({ roomCode, playerId }, room) => {
+        const normalized = normalizeEmbeddings(embeddings);
+        if (!normalized) return { ok: false, error: "bad-profile" };
+        const result = rules.submitProfile(room, playerId, subjectId, embedderVersion, normalized[0]!.length, this.now());
+        if (!result.ok) return result;
+        let store = this.profiles.get(roomCode);
+        if (!store) this.profiles.set(roomCode, (store = new Map()));
+        store.set(subjectId, { playerId: subjectId, embeddings: normalized, embedderVersion, scannedBy: playerId });
+        return this.commit(roomCode, result);
+      }),
+    );
 
     socket.on("disconnect", () => this.unseat(socket, true));
   }

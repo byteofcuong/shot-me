@@ -35,7 +35,7 @@ function GameApp({ route }: { route: string }) {
       game.snapshot.state === "lobby" ? (
         <Lobby game={game} onError={(m) => show(m)} onInfo={(m) => show(m, "info")} />
       ) : (
-        <MatchStage game={game} />
+        <MatchStage game={game} onError={(m) => show(m)} />
       );
   } else {
     screen = <Home game={game} initialCode={inviteCode} onError={(m) => show(m)} />;

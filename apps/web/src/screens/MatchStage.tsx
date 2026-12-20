@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
 import { Atmosphere } from "../ui/Atmosphere.js";
-import { IconCheck, IconExit } from "../ui/Icons.js";
-import { Reticle } from "../ui/Logo.js";
+import { IconExit } from "../ui/Icons.js";
+import { Scanning } from "./Scanning.js";
 
 const t = vi.match;
 
@@ -21,11 +21,17 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** Placeholder stages for scanning / countdown / live / ended until Phases 2–3 add the real screens. */
-export function MatchStage({ game }: { game: Game }) {
+/** Countdown, live and ended stages (scanning has its own screen). */
+export function MatchStage({ game, onError }: { game: Game; onError: (message: string) => void }) {
+  const snap = game.snapshot!;
+  if (snap.state === "scanning") return <Scanning game={game} onError={onError} />;
+  return <Stage game={game} />;
+}
+
+/** Placeholder stages for countdown / live / ended until Phase 3 adds the real screens. */
+function Stage({ game }: { game: Game }) {
   const snap = game.snapshot!;
   const now = useNow() + game.clockOffset;
-  const active = snap.players.filter((p) => p.status !== "left");
 
   return (
     <main className={`stage stage-${snap.state}`}>
@@ -37,29 +43,6 @@ export function MatchStage({ game }: { game: Game }) {
       >
         <IconExit />
       </button>
-
-      {snap.state === "scanning" && (
-        <section className="stage-body rise">
-          <Reticle size={84} />
-          <h1 className="display stage-title">{t.scanning}</h1>
-          <p className="muted stage-hint">{t.scanningHint}</p>
-          <ul className="scan-list hud">
-            {active.map((p) => (
-              <li key={p.playerId} className={`team-${p.teamId}`}>
-                <span className="team-dot" />
-                <span className="grow">{p.nickname}</span>
-                {p.status === "profiled" ? (
-                  <span className="ok">
-                    <IconCheck size={14} /> {t.profiled}
-                  </span>
-                ) : (
-                  <span className="muted">{t.waitingScan}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {snap.state === "countdown" && (
         <section className="stage-body">
