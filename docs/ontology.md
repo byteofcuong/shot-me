@@ -37,21 +37,55 @@ Ký hiệu privacy: **device-only** = không bao giờ rời máy · **server** 
 
 ### `PlayerStatus`
 
-`joined` → `profiled` → `ready` → `alive` ⇄ `dead` (chờ `respawnAt`) → `left`
+`joined` → `profiled` (đã có AppearanceProfile) → `alive` ⇄ `dead` (chờ `respawnAt`); `left` khi rời phòng giữa trận
+(giữ lại để tính bảng điểm). Trong sảnh, "sẵn sàng" là cờ `ready: boolean`, không phải một trạng thái.
+
+### Chuyển trạng thái `MatchState`
+
+| Từ          | Sang        | Khi nào                                                                |
+| ----------- | ----------- | ---------------------------------------------------------------------- |
+| `lobby`     | `scanning`  | Chủ phòng `StartMatch`; mỗi đội ≥ 1 người, mọi người `ready`           |
+| `scanning`  | `countdown` | Mọi người `profiled` (chế độ `apriltag`: mọi người đã có `TagBinding`) |
+| `countdown` | `live`      | Hết `COUNTDOWN_SEC`                                                    |
+| `live`      | `ended`     | Một đội đạt `killTarget` hoặc hết `durationSec`                        |
+| `ended`     | `lobby`     | Chủ phòng bắt đầu ván mới                                              |
 
 ## 4. Events (socket messages)
 
-| Event               | Producer → Consumer | Payload                                                                    | Hiệu ứng                    |
-| ------------------- | ------------------- | -------------------------------------------------------------------------- | --------------------------- |
-| `RoomJoined`        | server → client     | `roomCode`, `players`                                                      | Player `joined`             |
-| `ProfileSubmitted`  | client → server     | `subjectId`, `embeddings`, `embedderVersion`                               | người được quét `profiled`  |
-| `GeoPoseUpdate`     | client → server     | `GeoPose`                                                                  | cập nhật vị trí (≈1 Hz)     |
-| `ShotClaim`         | client → server     | `shotId`, `weaponId`, `t`, `targetEmbedding`, `bbox`, `hitZone`, `geoPose` | server đánh giá             |
-| `Hit`               | server → public     | `shooterId`, `targetId`, `damage`, `hitZone`                               | trừ `hp`                    |
-| `Kill`              | server → public     | `killerId`, `victimId`, `weaponId`                                         | victim `dead`, cộng `score` |
-| `Respawned`         | server → public     | `playerId`                                                                 | `dead` → `alive`            |
-| `MatchStateChanged` | server → public     | `state`, `endsAt?`                                                         | chuyển `MatchState`         |
-| `ShotRejected`      | server → shooter    | `shotId`, `reason: RejectReason`                                           | không có hiệu ứng (debug)   |
+Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/protocol.ts`.
+
+### Lệnh client → server (có ack `{ ok: true, … } | { ok: false, error: ErrorCode }`)
+
+| Lệnh               | Payload                                                                    | Ack          | Hiệu ứng                                      |
+| ------------------ | -------------------------------------------------------------------------- | ------------ | --------------------------------------------- |
+| `CreateRoom`       | `nickname`                                                                 | `RoomJoined` | tạo `Room`, người tạo là chủ phòng            |
+| `JoinRoom`         | `roomCode`, `nickname`                                                     | `RoomJoined` | thêm `Player` vào đội ít người hơn            |
+| `ResumeSession`    | `roomCode`, `playerToken`                                                  | `RoomJoined` | gắn lại kết nối cho `Player` cũ               |
+| `LeaveRoom`        | —                                                                          | —            | rời phòng; chủ phòng chuyển cho người kế tiếp |
+| `SetTeam`          | `teamId`                                                                   | —            | đổi đội (chỉ trong `lobby`)                   |
+| `SetReady`         | `ready`                                                                    | —            | bật/tắt sẵn sàng (chỉ trong `lobby`)          |
+| `UpdateSettings`   | `Partial<MatchSettings>`                                                   | —            | chỉ chủ phòng, chỉ trong `lobby`              |
+| `StartMatch`       | —                                                                          | —            | `lobby` → `scanning`                          |
+| `ProfileSubmitted` | `subjectId`, `embeddings`, `embedderVersion`                               | —            | người được quét `profiled` (Phase 2)          |
+| `GeoPoseUpdate`    | `GeoPose`                                                                  | —            | cập nhật vị trí (≈1 Hz, Phase 3)              |
+| `ShotClaim`        | `shotId`, `weaponId`, `t`, `targetEmbedding`, `bbox`, `hitZone`, `geoPose` | —            | server đánh giá (Phase 3)                     |
+
+### Sự kiện server → client
+
+| Event               | Tới       | Payload                                                                        | Ý nghĩa                               |
+| ------------------- | --------- | ------------------------------------------------------------------------------ | ------------------------------------- |
+| `RoomSnapshot`      | cả phòng  | `RoomSnapshot` (danh sách `PublicPlayer`, settings, trạng thái, mốc thời gian) | gửi lại sau mỗi thay đổi              |
+| `MatchStateChanged` | cả phòng  | `state`, `countdownEndsAt`, `endsAt`                                           | chuyển `MatchState`                   |
+| `Hit`               | cả phòng  | `shooterId`, `targetId`, `damage`, `hitZone`                                   | trừ `hp` (Phase 3)                    |
+| `Kill`              | cả phòng  | `killerId`, `victimId`, `weaponId`                                             | victim `dead`, cộng `score` (Phase 3) |
+| `Respawned`         | cả phòng  | `playerId`                                                                     | `dead` → `alive` (Phase 3)            |
+| `ShotRejected`      | người bắn | `shotId`, `reason: RejectReason`                                               | không có hiệu ứng (Phase 3)           |
+
+### Value objects của giao thức
+
+- `RoomJoined` — `roomCode`, `playerId`, `playerToken` (bí mật, chỉ người đó giữ, lưu trong sessionStorage).
+- `PublicPlayer` — `playerId`, `nickname`, `teamId`, `status`, `ready`, `connected`, `isHost`. Không chứa token, không chứa profile.
+- `ErrorCode` — `invalid`, `room-not-found`, `room-full`, `team-full`, `not-in-room`, `not-host`, `bad-state`, `not-ready`, `teams-unbalanced`, `bad-token`.
 
 ## 5. Invariants
 
@@ -64,8 +98,12 @@ Ký hiệu privacy: **device-only** = không bao giờ rời máy · **server** 
 - I7. `GeoPose` bị xoá khi `Match` chuyển sang `ended`.
 - I8. `AppearanceProfile` không bao giờ được gửi tới client khác.
 - I9. Mọi `Embedding` trong một phòng có cùng `embedderVersion`.
+- I10. Mỗi đội tối đa `MAX_PLAYERS_PER_TEAM` (4) người; `nickname` là duy nhất trong phòng.
+- I11. Phòng luôn có đúng một chủ phòng khi còn người; phòng trống thì bị xoá.
+- I12. `playerToken` không bao giờ xuất hiện trong `RoomSnapshot`.
 
 ## Changelog
 
 - 2026-12-20 — v0 khởi tạo từ ý tưởng ban đầu và ADR 0001.
 - 2026-12-20 — v1: `Candidate` tách thành `FusionCandidate`/`FusionScore` khớp `packages/shared/src/fusion.ts`; thêm `Embedding`, `RejectReason`, `FusionParams`; `ShotClaim` gửi `targetEmbedding` thay vì `candidates`; `modelVersion` → `embedderVersion`; thêm I8, I9 (ADR 0003).
+- 2026-12-20 — v2 (Phase 1): bảng chuyển `MatchState`; `ready` thành cờ, bỏ khỏi `PlayerStatus`; thêm lệnh phòng (`CreateRoom`, `JoinRoom`, `ResumeSession`, `LeaveRoom`, `SetTeam`, `SetReady`, `UpdateSettings`, `StartMatch`), `RoomSnapshot`, `RoomJoined`, `PublicPlayer`, `ErrorCode`; I10–I12.

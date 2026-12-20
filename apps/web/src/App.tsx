@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
-import { vi } from "./i18n/vi.js";
 import { LabPage } from "./lab/LabPage.js";
+import { useGame } from "./net/useGame.js";
+import { Home } from "./screens/Home.js";
+import { Lobby } from "./screens/Lobby.js";
+import { MatchStage } from "./screens/MatchStage.js";
+import { useToast } from "./ui/useToast.js";
+import "./screens/screens.css";
 
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => location.hash.slice(1) || "/");
@@ -12,22 +17,38 @@ function useHashRoute(): string {
   return route;
 }
 
+/** The lab never connects to the game server, so it lives outside GameApp. */
 export function App() {
   const route = useHashRoute();
   if (route.startsWith("/lab")) return <LabPage />;
+  return <GameApp route={route} />;
+}
+
+function GameApp({ route }: { route: string }) {
+  const game = useGame();
+  const { toast, show } = useToast();
+  const inviteCode = route.match(/^\/room\/([A-Za-z]{4})/)?.[1]?.toUpperCase() ?? "";
+
+  let screen;
+  if (game.session && game.snapshot) {
+    screen =
+      game.snapshot.state === "lobby" ? (
+        <Lobby game={game} onError={(m) => show(m)} onInfo={(m) => show(m, "info")} />
+      ) : (
+        <MatchStage game={game} />
+      );
+  } else {
+    screen = <Home game={game} initialCode={inviteCode} onError={(m) => show(m)} />;
+  }
+
   return (
-    <main className="screen home">
-      <h1>{vi.appName}</h1>
-      <p className="muted">{vi.tagline}</p>
-      <a className="btn primary" href="#/lab">
-        {vi.home.lab}
-        <small>{vi.home.labHint}</small>
-      </a>
-      <button className="btn" disabled>
-        {vi.home.play}
-      </button>
-      <p className="note">{vi.safety}</p>
-      <p className="note">{vi.privacy}</p>
-    </main>
+    <>
+      {screen}
+      {toast && (
+        <div className={`toast ${toast.kind}`} role="status">
+          {toast.text}
+        </div>
+      )}
+    </>
   );
 }

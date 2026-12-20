@@ -14,11 +14,14 @@
     "prebuild": "node scripts/fetch-assets.mjs"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@shot-me/shared": "workspace:*",
     "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
