@@ -3,7 +3,9 @@
  * Every client → server message is validated with these schemas before the server acts on it.
  */
 import { z } from "zod";
-import { MAX_PLAYERS_PER_TEAM, type MatchSettings } from "./constants.js";
+import { MAX_PLAYERS_PER_TEAM, type MatchSettings, type WeaponId } from "./constants.js";
+import type { RejectReason } from "./fusion.js";
+import type { GeoPose, HitZone, TeamId } from "./types.js";
 
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O: easy to read aloud
 export const ROOM_CODE_LENGTH = 4;
@@ -18,8 +20,16 @@ export const PROFILE_TARGET_EMBEDDINGS = 16;
 export const PROFILE_MAX_EMBEDDINGS = 24;
 export const EMBEDDING_MIN_DIM = 8;
 export const EMBEDDING_MAX_DIM = 2048;
+/** A ShotClaim whose `t` is further than this from server time is refused (ontology I17). */
+export const SHOT_MAX_SKEW_MS = 2500;
+/** Shots of one weapon may arrive this much faster than its fire rate (network jitter). */
+export const FIRE_RATE_TOLERANCE = 0.75;
+/** GeoPoseUpdate faster than this is ignored. */
+export const GEO_UPDATE_MIN_INTERVAL_MS = 400;
 
 export const TeamIdSchema = z.enum(["red", "blue"]);
+export const WeaponIdSchema = z.enum(["pistol", "rifle", "sniper"]) satisfies z.ZodType<WeaponId>;
+export const HitZoneSchema = z.enum(["head", "torso", "limb"]) satisfies z.ZodType<HitZone>;
 export const MatchStateSchema = z.enum(["lobby", "scanning", "countdown", "live", "ended"]);
 export type MatchState = z.infer<typeof MatchStateSchema>;
 export const PlayerStatusSchema = z.enum(["joined", "profiled", "alive", "dead", "left"]);
@@ -77,9 +87,57 @@ export type SetReady = z.infer<typeof SetReadySchema>;
 export type UpdateSettings = z.infer<typeof UpdateSettingsSchema>;
 export type ProfileSubmitted = z.infer<typeof ProfileSubmittedSchema>;
 
+export const GeoPoseSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracyM: z.number().min(0).max(100_000),
+  headingDeg: z.number().min(0).max(360).nullable(),
+  headingAccuracyDeg: z.number().min(0).max(180).nullable(),
+  t: z.number(),
+}) satisfies z.ZodType<GeoPose>;
+export const GeoPoseUpdateSchema = GeoPoseSchema;
+
+const Unit = z.number().min(0).max(1);
+export const BBoxSchema = z.object({ x: Unit, y: Unit, w: Unit, h: Unit });
+
+/**
+ * One trigger pull. `targetEmbedding`, `bbox` and `hitZone` describe the person in the crosshair and are all
+ * null when there was nobody: the shot still costs ammo. `t` is the shooter's estimate of server time.
+ */
+export const ShotClaimSchema = z.object({
+  shotId: z.string().min(8).max(40),
+  weaponId: WeaponIdSchema,
+  t: z.number(),
+  targetEmbedding: z.array(z.number()).min(EMBEDDING_MIN_DIM).max(EMBEDDING_MAX_DIM).nullable(),
+  bbox: BBoxSchema.nullable(),
+  hitZone: HitZoneSchema.nullable(),
+  geoPose: GeoPoseSchema.nullable(),
+});
+export type ShotClaim = z.infer<typeof ShotClaimSchema>;
+
+export const ReloadSchema = z.object({ weaponId: WeaponIdSchema });
+export type Reload = z.infer<typeof ReloadSchema>;
+
 // ---- server → client ----------------------------------------------------------------------------------
 
-/** Public view of a player. Never contains the token or the AppearanceProfile (ontology I8). */
+/** Public part of a player's state during a match. */
+export interface PlayerVitals {
+  hp: number;
+  kills: number;
+  deaths: number;
+  /** Server time of the respawn while `dead`, else null. */
+  respawnAt: number | null;
+}
+
+/** One weapon's magazine, sent only to its owner (ack of ShotClaim / Reload). */
+export interface AmmoState {
+  weaponId: WeaponId;
+  ammo: number;
+  /** Server time when the running reload finishes, else null. */
+  reloadEndsAt: number | null;
+}
+
+/** Public view of a player. Never contains the token, the AppearanceProfile (ontology I8) or ammo. */
 export interface PublicPlayer {
   playerId: string;
   nickname: string;
@@ -88,6 +146,7 @@ export interface PublicPlayer {
   ready: boolean;
   connected: boolean;
   isHost: boolean;
+  vitals: PlayerVitals;
 }
 
 /** Who should scan whom during `scanning`. A suggestion: anyone may scan anyone else (ontology I14). */
@@ -106,7 +165,36 @@ export interface RoomSnapshot {
   endsAt: number | null;
   /** Empty outside `scanning`. */
   scanAssignments: ScanAssignment[];
+  /** Kills per team in the current match. */
+  scores: Record<TeamId, number>;
+  /** Set when the match is `ended`. */
+  winner: TeamId | "draw" | null;
   serverTime: number;
+}
+
+export interface Hit {
+  shotId: string;
+  shooterId: string;
+  targetId: string;
+  damage: number;
+  hitZone: HitZone;
+  /** Target's hp after the hit. */
+  hp: number;
+}
+
+export interface Kill {
+  killerId: string;
+  victimId: string;
+  weaponId: WeaponId;
+}
+
+export interface Respawned {
+  playerId: string;
+}
+
+export interface ShotRejected {
+  shotId: string;
+  reason: RejectReason;
 }
 
 export interface MatchStateChanged {
@@ -134,6 +222,11 @@ export const ERROR_CODES = [
   "teams-unbalanced",
   "bad-token",
   "bad-profile",
+  "not-alive",
+  "duplicate-shot",
+  "stale-shot",
+  "fire-rate",
+  "reloading",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -150,9 +243,16 @@ export interface ClientToServerEvents {
   StartMatch: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
   ProfileSubmitted: (msg: ProfileSubmitted, ack: (res: Ack) => void) => void;
   ReturnToLobby: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
+  GeoPoseUpdate: (msg: GeoPose, ack?: (res: Ack) => void) => void;
+  ShotClaim: (msg: ShotClaim, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
+  Reload: (msg: Reload, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
 }
 
 export interface ServerToClientEvents {
   RoomSnapshot: (snap: RoomSnapshot) => void;
   MatchStateChanged: (msg: MatchStateChanged) => void;
+  Hit: (msg: Hit) => void;
+  Kill: (msg: Kill) => void;
+  Respawned: (msg: Respawned) => void;
+  ShotRejected: (msg: ShotRejected) => void;
 }

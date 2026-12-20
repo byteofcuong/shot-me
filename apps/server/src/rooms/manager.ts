@@ -1,20 +1,27 @@
 import {
   CreateRoomSchema,
   EmptySchema,
+  GEO_UPDATE_MIN_INTERVAL_MS,
+  GeoPoseUpdateSchema,
   JoinRoomSchema,
   ProfileSubmittedSchema,
+  ReloadSchema,
   ResumeSessionSchema,
   SetReadySchema,
   SetTeamSchema,
+  ShotClaimSchema,
   UpdateSettingsSchema,
   type Ack,
   type ClientToServerEvents,
+  type AmmoState,
   type ErrorCode,
+  type GeoPose,
   type RoomJoined,
   type ServerToClientEvents,
 } from "@shot-me/shared";
 import type { Server, Socket } from "socket.io";
 import type { z } from "zod";
+import * as combat from "../rules/combat.js";
 import * as rules from "../rules/engine.js";
 import { normalizeEmbeddings, type AppearanceProfile } from "../rules/profile.js";
 import { newPlayerId, newRoomCode, newToken } from "./ids.js";
@@ -41,6 +48,8 @@ export class RoomManager {
   private readonly sockets = new Map<string, string>();
   /** roomCode → playerId → AppearanceProfile. Server-only (I8); dropped on `ended`/`lobby` and room deletion (I13). */
   private readonly profiles = new Map<string, Map<string, AppearanceProfile>>();
+  /** roomCode → playerId → latest GeoPose (server-stamped, I16). Dropped on `ended`/`lobby` (I7). */
+  private readonly poses = new Map<string, Map<string, GeoPose>>();
   private readonly timer: NodeJS.Timeout;
 
   constructor(
@@ -65,9 +74,18 @@ export class RoomManager {
     return this.rooms.get(roomCode);
   }
 
-  /** AppearanceProfiles of a room, for hit decisions (Phase 3) and tests. Never sent to clients. */
+  /** AppearanceProfiles of a room, for hit decisions and tests. Never sent to clients. */
   getProfiles(roomCode: string): ReadonlyMap<string, AppearanceProfile> {
     return this.profiles.get(roomCode) ?? new Map();
+  }
+
+  getPoses(roomCode: string): ReadonlyMap<string, GeoPose> {
+    return this.poses.get(roomCode) ?? new Map();
+  }
+
+  private forget(roomCode: string): void {
+    this.profiles.delete(roomCode);
+    this.poses.delete(roomCode);
   }
 
   tickAll(): void {
@@ -81,14 +99,22 @@ export class RoomManager {
     if (result.room === before) return { ok: true }; // tick with no change
     if (rules.isEmpty(result.room)) {
       this.rooms.delete(roomCode);
-      this.profiles.delete(roomCode);
+      this.forget(roomCode);
       return { ok: true };
     }
     this.rooms.set(roomCode, result.room);
-    if (result.room.state === "lobby" || result.room.state === "ended") this.profiles.delete(roomCode);
+    if (result.room.state === "lobby" || result.room.state === "ended") this.forget(roomCode);
     const room = this.io.to(channel(roomCode));
     for (const ev of result.events) room.emit("MatchStateChanged", ev);
-    room.emit("RoomSnapshot", rules.toSnapshot(result.room, this.now()));
+    for (const ev of result.combat) {
+      if (ev.name === "ShotRejected") {
+        const sid = this.sockets.get(`${roomCode}/${ev.to}`);
+        if (sid) this.io.to(sid).emit("ShotRejected", ev.data);
+      } else if (ev.name === "Hit") room.emit("Hit", ev.data);
+      else if (ev.name === "Kill") room.emit("Kill", ev.data);
+      else room.emit("Respawned", ev.data);
+    }
+    if (!result.quiet) room.emit("RoomSnapshot", rules.toSnapshot(result.room, this.now()));
     return { ok: true };
   }
 
@@ -133,7 +159,7 @@ export class RoomManager {
       const roomCode = newRoomCode((c) => this.rooms.has(c));
       const room = rules.createRoom(roomCode, nickname, ids, this.now());
       sit(roomCode, ids.playerId);
-      this.commit(roomCode, { ok: true, room, events: [] });
+      this.commit(roomCode, rules.done(room));
       return { ok: true, roomCode, playerId: ids.playerId, playerToken: ids.token };
     });
 
@@ -191,6 +217,37 @@ export class RoomManager {
         store.set(subjectId, { playerId: subjectId, embeddings: normalized, embedderVersion, scannedBy: playerId });
         return this.commit(roomCode, result);
       }),
+    );
+
+    on("GeoPoseUpdate", GeoPoseUpdateSchema, (pose) =>
+      seated(({ roomCode, playerId }, room): Ack => {
+        if (room.state !== "countdown" && room.state !== "live") return { ok: false, error: "bad-state" };
+        let store = this.poses.get(roomCode);
+        if (!store) this.poses.set(roomCode, (store = new Map()));
+        const now = this.now();
+        const last = store.get(playerId);
+        if (last && now - last.t < GEO_UPDATE_MIN_INTERVAL_MS) return { ok: true };
+        store.set(playerId, { ...pose, t: now }); // I16: server time
+        return { ok: true };
+      }),
+    );
+
+    const withAmmo = (roomCode: string, result: combat.ShotResult): Ack<{ ammo: AmmoState }> => {
+      const ack = this.commit(roomCode, result);
+      if (!ack.ok || !result.ok || !result.ammo) return ack.ok ? { ok: false, error: "invalid" } : ack;
+      return { ok: true, ammo: result.ammo };
+    };
+
+    on("ShotClaim", ShotClaimSchema, (claim) =>
+      seated(({ roomCode, playerId }, room) => {
+        const profiles = new Map([...this.getProfiles(roomCode)].map(([id, p]) => [id, p.embeddings]));
+        const ctx = { profiles, poses: this.getPoses(roomCode) };
+        return withAmmo(roomCode, combat.fireShot(room, playerId, claim, ctx, this.now()));
+      }),
+    );
+
+    on("Reload", ReloadSchema, ({ weaponId }) =>
+      seated(({ roomCode, playerId }, room) => withAmmo(roomCode, combat.reload(room, playerId, weaponId, this.now()))),
     );
 
     socket.on("disconnect", () => this.unseat(socket, true));

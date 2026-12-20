@@ -6,6 +6,7 @@ import {
   PROFILE_MAX_EMBEDDINGS,
   PROFILE_MIN_EMBEDDINGS,
   ProfileSubmittedSchema,
+  ShotClaimSchema,
   UpdateSettingsSchema,
 } from "../src/protocol.js";
 
@@ -36,5 +37,20 @@ describe("protocol schemas", () => {
     const huge = ok(PROFILE_MIN_EMBEDDINGS);
     huge.embeddings[0] = new Array(5000).fill(0.1);
     expect(ProfileSubmittedSchema.safeParse(huge).success).toBe(false);
+  });
+  it("accepts a miss (no target) and a full shot claim, and bounds coordinates", () => {
+    const base = { shotId: "shot-0001", weaponId: "rifle", t: 1, targetEmbedding: null, bbox: null, hitZone: null, geoPose: null };
+    expect(ShotClaimSchema.safeParse(base).success).toBe(true);
+    const full = {
+      ...base,
+      targetEmbedding: new Array(64).fill(0.1),
+      bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 },
+      hitZone: "head",
+      geoPose: { lat: 10.77, lng: 106.7, accuracyM: 6, headingDeg: 12, headingAccuracyDeg: null, t: 1 },
+    };
+    expect(ShotClaimSchema.safeParse(full).success).toBe(true);
+    expect(ShotClaimSchema.safeParse({ ...full, bbox: { x: 2, y: 0, w: 0, h: 0 } }).success).toBe(false);
+    expect(ShotClaimSchema.safeParse({ ...full, weaponId: "bazooka" }).success).toBe(false);
+    expect(ShotClaimSchema.safeParse({ ...full, geoPose: { ...full.geoPose, lat: 91 } }).success).toBe(false);
   });
 });

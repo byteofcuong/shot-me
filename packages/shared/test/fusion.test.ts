@@ -119,6 +119,17 @@ describe("decideHit", () => {
     expect(d).toMatchObject({ kind: "reject", reason: "out-of-view" });
   });
 
+  it("rejects a lone look-alike standing behind the shooter (hard geo gate)", () => {
+    const d = decideHit({
+      shot: alice,
+      shooterPose: shooterFacingEast,
+      candidates: [cand("alice", alice, true, pose(-10, 0))],
+      maxRangeM: 25,
+      now: NOW,
+    });
+    expect(d).toMatchObject({ kind: "reject", reason: "out-of-view" });
+  });
+
   it("returns no-candidates for an empty list", () => {
     expect(
       decideHit({ shot: alice, shooterPose: null, candidates: [], maxRangeM: 25, now: NOW }),
@@ -132,7 +143,7 @@ describe("decideHit", () => {
 describe("geoLikelihood", () => {
   it("is ~1 straight ahead and ~0 behind", () => {
     expect(geoLikelihood(shooterFacingEast, pose(10, 0), 25, NOW)).toBeGreaterThan(0.95);
-    expect(geoLikelihood(shooterFacingEast, pose(-10, 0), 25, NOW)).toBeLessThan(0.01);
+    expect(geoLikelihood(shooterFacingEast, pose(-10, 0), 25, NOW)).toBe(0);
   });
   it("is neutral when GPS accuracy is poor (indoors)", () => {
     expect(geoLikelihood(shooterFacingEast, pose(-10, 0, { accuracyM: 60 }), 25, NOW)).toBe(1);

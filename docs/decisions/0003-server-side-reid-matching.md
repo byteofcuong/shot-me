@@ -13,6 +13,8 @@
    địch giống nhất.
 4. Ngưỡng `minReid` (cosine tuyệt đối) chặn người qua đường: khi chỉ còn 1 địch, softmax luôn cho 100%, nên
    phải có ngưỡng tuyệt đối.
+   Lớp geo cũng vậy: sau chuẩn hoá, một ứng viên duy nhất đứng sau lưng vẫn đạt 100%, nên `minGeo` (≈ 2σ lệch hướng)
+   đặt geo = 0 để loại hẳn (Phase 3).
 5. Thứ tự lý do loại: `no-candidates` → `out-of-view` (geo loại hết) → `low-confidence` (reid thấp) →
    `ambiguous` (hai ứng viên sát nhau) → `low-confidence` (fused thấp) → `friendly`.
 

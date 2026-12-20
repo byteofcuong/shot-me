@@ -6,19 +6,32 @@
 import {
   COUNTDOWN_SEC,
   DEFAULT_MATCH_SETTINGS,
+  MAX_HP,
+  WEAPONS,
   MAX_PLAYERS_PER_ROOM,
   MAX_PLAYERS_PER_TEAM,
   RECONNECT_GRACE_SEC,
   type ErrorCode,
+  type Hit,
+  type Kill,
   type MatchSettings,
   type MatchState,
   type MatchStateChanged,
   type PlayerStatus,
   type PublicPlayer,
+  type Respawned,
   type RoomSnapshot,
   type ScanAssignment,
+  type ShotRejected,
   type TeamId,
+  type WeaponId,
 } from "@shot-me/shared";
+
+export interface Magazine {
+  ammo: number;
+  reloadEndsAt: number | null;
+  lastShotAt: number | null;
+}
 
 export interface PlayerRecord {
   playerId: string;
@@ -31,6 +44,14 @@ export interface PlayerRecord {
   connected: boolean;
   disconnectedAt: number | null;
   joinedAt: number;
+  // ---- match vitals (reset when a match goes live) ----
+  hp: number;
+  kills: number;
+  deaths: number;
+  respawnAt: number | null;
+  magazines: Record<WeaponId, Magazine>;
+  /** Last shot ids, to drop duplicates (ontology I4). */
+  recentShots: string[];
 }
 
 export interface Room {
@@ -49,6 +70,8 @@ export interface Room {
    */
   embedderVersion: string | null;
   embeddingDim: number | null;
+  scores: Record<TeamId, number>;
+  winner: TeamId | "draw" | null;
 }
 
 export interface Ids {
@@ -56,10 +79,32 @@ export interface Ids {
   token: string;
 }
 
-export type Result = { ok: true; room: Room; events: MatchStateChanged[] } | { ok: false; error: ErrorCode };
+/** Combat events; `to` limits delivery to one player (ShotRejected goes to the shooter only). */
+export type CombatEvent =
+  | { name: "Hit"; data: Hit }
+  | { name: "Kill"; data: Kill }
+  | { name: "Respawned"; data: Respawned }
+  | { name: "ShotRejected"; data: ShotRejected; to: string };
 
-const fail = (error: ErrorCode): Result => ({ ok: false, error });
-const done = (room: Room, events: MatchStateChanged[] = []): Result => ({ ok: true, room, events });
+export type Result =
+  | {
+      ok: true;
+      room: Room;
+      events: MatchStateChanged[];
+      combat: CombatEvent[];
+      /** Only private state changed (ammo, shot ids): store it, but do not broadcast a snapshot. */
+      quiet: boolean;
+    }
+  | { ok: false; error: ErrorCode };
+
+export const fail = (error: ErrorCode): Result => ({ ok: false, error });
+export const done = (room: Room, events: MatchStateChanged[] = [], combat: CombatEvent[] = [], quiet = false): Result => ({
+  ok: true,
+  room,
+  events,
+  combat,
+  quiet,
+});
 const clone = (room: Room): Room => structuredClone(room);
 
 /** Players still taking part (not `left`). */
@@ -67,7 +112,7 @@ export const active = (room: Room): PlayerRecord[] => room.players.filter((p) =>
 export const teamOf = (room: Room, teamId: TeamId): PlayerRecord[] => active(room).filter((p) => p.teamId === teamId);
 export const isEmpty = (room: Room): boolean => active(room).length === 0;
 
-function stateChange(room: Room): MatchStateChanged {
+export function stateChange(room: Room): MatchStateChanged {
   return { state: room.state, countdownEndsAt: room.countdownEndsAt, endsAt: room.endsAt };
 }
 
@@ -91,7 +136,18 @@ function newPlayer(room: Room | null, nickname: string, ids: Ids, teamId: TeamId
     connected: true,
     disconnectedAt: null,
     joinedAt: now,
+    ...freshVitals(),
   };
+}
+
+export const fullMagazines = (): Record<WeaponId, Magazine> => ({
+  pistol: { ammo: WEAPONS.pistol.magazine, reloadEndsAt: null, lastShotAt: null },
+  rifle: { ammo: WEAPONS.rifle.magazine, reloadEndsAt: null, lastShotAt: null },
+  sniper: { ammo: WEAPONS.sniper.magazine, reloadEndsAt: null, lastShotAt: null },
+});
+
+function freshVitals() {
+  return { hp: MAX_HP, kills: 0, deaths: 0, respawnAt: null, magazines: fullMagazines(), recentShots: [] as string[] };
 }
 
 /** Host goes to the earliest-joined connected player, else the earliest-joined active one. */
@@ -114,6 +170,8 @@ export function createRoom(roomCode: string, nickname: string, ids: Ids, now: nu
     scanAssignments: [],
     embedderVersion: null,
     embeddingDim: null,
+    scores: { red: 0, blue: 0 },
+    winner: null,
   };
 }
 
@@ -155,6 +213,15 @@ export function leaveRoom(room: Room, playerId: string, now: number): Result {
     if (next.hostId === playerId) next.hostId = "";
     migrateHost(next);
     if (next.state === "scanning") return done(next, settleScanning(next, now));
+    const teamGone = teamOf(next, "red").length === 0 || teamOf(next, "blue").length === 0;
+    if (teamGone && next.state === "countdown") {
+      resetToLobby(next);
+      return done(next, [stateChange(next)]);
+    }
+    if (teamGone && next.state === "live") {
+      endMatch(next, teamOf(next, "red").length > 0 ? "red" : "blue");
+      return done(next, [stateChange(next)]);
+    }
     return done(next);
   });
 }
@@ -267,8 +334,19 @@ function settleScanning(room: Room, now: number): MatchStateChanged[] {
   return [];
 }
 
+/** live → ended. `winner` defaults to the team with more kills (ontology I19). */
+export function endMatch(room: Room, winner?: TeamId): void {
+  room.state = "ended";
+  room.endsAt = null;
+  const { red, blue } = room.scores;
+  room.winner = winner ?? (red === blue ? "draw" : red > blue ? "red" : "blue");
+  for (const p of active(room)) p.respawnAt = null;
+}
+
 function resetToLobby(room: Room): void {
   room.state = "lobby";
+  room.scores = { red: 0, blue: 0 };
+  room.winner = null;
   room.countdownEndsAt = null;
   room.endsAt = null;
   room.scanAssignments = [];
@@ -278,6 +356,7 @@ function resetToLobby(room: Room): void {
   for (const p of room.players) {
     p.status = "joined";
     p.ready = false;
+    Object.assign(p, freshVitals());
   }
   migrateHost(room);
 }
@@ -296,6 +375,7 @@ export function returnToLobby(room: Room, playerId: string): Result {
 export function tick(room: Room, now: number): Result {
   const next = clone(room);
   const events: MatchStateChanged[] = [];
+  const combat: CombatEvent[] = [];
   let changed = false;
 
   if (next.state === "lobby") {
@@ -312,14 +392,30 @@ export function tick(room: Room, now: number): Result {
     next.state = "live";
     next.countdownEndsAt = null;
     next.endsAt = now + next.settings.durationSec * 1000;
-    for (const p of active(next)) p.status = "alive";
+    next.scores = { red: 0, blue: 0 };
+    next.winner = null;
+    for (const p of active(next)) {
+      Object.assign(p, freshVitals());
+      p.status = "alive";
+    }
     events.push(stateChange(next));
   }
-  if (next.state === "live" && next.endsAt !== null && now >= next.endsAt) {
-    next.state = "ended";
-    events.push(stateChange(next));
+  if (next.state === "live") {
+    for (const p of active(next)) {
+      if (p.status === "dead" && p.respawnAt !== null && now >= p.respawnAt) {
+        p.status = "alive";
+        p.hp = MAX_HP;
+        p.respawnAt = null;
+        p.magazines = fullMagazines();
+        combat.push({ name: "Respawned", data: { playerId: p.playerId } });
+      }
+    }
+    if (next.endsAt !== null && now >= next.endsAt) {
+      endMatch(next);
+      events.push(stateChange(next));
+    }
   }
-  return changed || events.length ? done(next, events) : done(room);
+  return changed || events.length || combat.length ? done(next, events, combat) : done(room);
 }
 
 export function toSnapshot(room: Room, now: number): RoomSnapshot {
@@ -331,6 +427,7 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     ready: p.ready,
     connected: p.connected,
     isHost: p.playerId === room.hostId,
+    vitals: { hp: p.hp, kills: p.kills, deaths: p.deaths, respawnAt: p.respawnAt },
   }));
   return {
     roomCode: room.roomCode,
@@ -340,6 +437,8 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     countdownEndsAt: room.countdownEndsAt,
     endsAt: room.endsAt,
     scanAssignments: room.state === "scanning" ? room.scanAssignments : [],
+    scores: room.scores,
+    winner: room.winner,
     serverTime: now,
   };
 }

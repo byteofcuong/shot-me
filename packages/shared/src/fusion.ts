@@ -36,7 +36,14 @@ export interface FusionScore {
   fused: number;
 }
 
-export type RejectReason = "no-candidates" | "out-of-view" | "low-confidence" | "ambiguous" | "friendly";
+/** `no-target` is decided before fusion: the shooter's phone saw nobody in the crosshair. */
+export type RejectReason =
+  | "no-target"
+  | "no-candidates"
+  | "out-of-view"
+  | "low-confidence"
+  | "ambiguous"
+  | "friendly";
 
 export type FusionDecision =
   | { kind: "hit"; targetId: string; scores: FusionScore[] }
@@ -62,7 +69,8 @@ export function geoLikelihood(
   const headingErr = shooter.headingAccuracyDeg ?? params.defaultHeadingAccuracyDeg;
   const sigma = headingErr + toDeg(Math.atan(gpsErr / Math.max(d, 1)));
   const delta = angleDiffDeg(shooter.headingDeg, bearingDeg(shooter, target));
-  return Math.exp(-((delta / sigma) ** 2));
+  const geo = Math.exp(-((delta / sigma) ** 2));
+  return geo < params.minGeo ? 0 : geo;
 }
 
 /** Per-candidate inputs once re-ID and geo have been computed. */

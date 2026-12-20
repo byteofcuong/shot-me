@@ -14,6 +14,8 @@ export interface AppOptions {
   /** Built web app (apps/web/dist) to serve from the same origin. Omit in development. */
   webRoot?: string;
   logger?: boolean;
+  /** Clock for game rules; tests inject a fake one. */
+  now?: () => number;
 }
 
 export interface App {
@@ -35,7 +37,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     pingInterval: 10_000,
     pingTimeout: 8_000,
   });
-  const rooms = new RoomManager(io);
+  const rooms = new RoomManager(io, opts.now);
 
   http.get("/health", async () => ({ ok: true, uptimeS: Math.round(process.uptime()), rooms: rooms.roomCount }));
   http.addHook("onClose", async () => {

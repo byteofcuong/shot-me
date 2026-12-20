@@ -78,6 +78,11 @@ export interface FusionParams {
   defaultHeadingAccuracyDeg: number;
   /** GeoPose older than this (ms) is treated as unknown. */
   maxPoseAgeMs: number;
+  /**
+   * Hard geo gate: a candidate whose geo likelihood is below this is dropped (geo = 0), so a lone
+   * look-alike standing behind the shooter cannot win after normalisation. 0.02 ≈ 2σ off the heading.
+   */
+  minGeo: number;
 }
 
 export const DEFAULT_FUSION_PARAMS: Readonly<FusionParams> = {
@@ -88,4 +93,5 @@ export const DEFAULT_FUSION_PARAMS: Readonly<FusionParams> = {
   gpsMaxAccuracyM: 25,
   defaultHeadingAccuracyDeg: 20,
   maxPoseAgeMs: 5000,
+  minGeo: 0.02,
 };
