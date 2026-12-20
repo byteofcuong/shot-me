@@ -93,12 +93,31 @@ Xem tiến trình ở tab **Events** của dịch vụ.
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Build lỗi `ERR_PNPM_OUTDATED_LOCKFILE`    | Lockfile không khớp, báo mình sửa rồi merge lại vào `main`                                                    |
 | Build lỗi lúc tải model (`fetch-assets`)  | Mạng chập chờn. Bấm **Manual Deploy** → **Deploy latest commit**                                              |
+| Mở địa chỉ thấy `Route GET:/ not found` (Chrome có thể dịch thành "Không tìm thấy tuyến đường GET:/") | Dịch vụ chỉ chạy server, chưa phục vụ web: thiếu biến `WEB_DIST` hoặc lệnh build chưa build web. Sửa theo mục "Dịch vụ tạo tay" bên dưới |
 | Log có `WEB_DIST=... has no index.html`   | Web build chưa xong hoặc bị lỗi. Xem các dòng lỗi phía trên trong Logs                                        |
 | `/health` không mở được, hoặc báo 502     | Server đang khởi động; đợi 1 phút. Vẫn lỗi thì xem tab **Logs**                                               |
 | Trang trắng rất lâu (hơn 2 phút)          | Xem tab **Events**: có thể đang deploy. Tải lại trang                                                         |
 | Nhãn "Mất kết nối — đang thử lại"         | Mạng điện thoại yếu hoặc server vừa khởi động lại; game tự kết nối lại                                        |
 | Camera không bật                          | iPhone: **Cài đặt → Safari → Camera → Cho phép**. Android: ổ khoá trên thanh địa chỉ → **Quyền** → **Camera** |
 | Báo "Không tìm thấy phòng này" dù mã đúng | Server vừa ngủ hoặc khởi động lại nên phòng đã mất. Tạo phòng mới                                             |
+
+### Dịch vụ tạo tay (không qua Blueprint)
+
+Nếu dịch vụ được tạo bằng **New + → Web Service** (ví dụ tên `shot-me-server`), hãy điền đúng như `render.yaml`:
+
+1. Mở dịch vụ, vào **Settings**:
+   - **Root Directory**: để trống.
+   - **Branch**: `main`.
+   - **Build Command**:
+     ```
+     npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@shot-me/server..." --filter "@shot-me/web..." && npx --yes pnpm@10.28.0 --filter @shot-me/web --filter @shot-me/server build
+     ```
+   - **Start Command**: `node apps/server/dist/index.js`
+   - **Health Check Path**: `/health`
+2. Vào **Environment**, thêm:
+   - `WEB_DIST` = `apps/web/dist`
+   - `NODE_VERSION` = `22`
+3. Bấm **Save Changes**, rồi **Manual Deploy** → **Deploy latest commit**.
 
 ---
 
