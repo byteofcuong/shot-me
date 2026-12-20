@@ -21,6 +21,7 @@
     "@fontsource/chakra-petch": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@shot-me/shared": "workspace:*",
+    "js-aruco2": "2.0.0",
     "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

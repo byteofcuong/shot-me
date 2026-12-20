@@ -84,6 +84,9 @@ importers:
       '@shot-me/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      js-aruco2:
+        specifier: 2.0.0
+        version: 2.0.0
       onnxruntime-web:
         specifier: ^1.31.1
         version: 1.31.1
@@ -991,6 +994,10 @@ packages:
 
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
+
+  js-aruco2@2.0.0:
+    resolution: {integrity: sha512-2R9P7INqIkg1fsGBazSDLChmfwJpbaYN26gO6wFr1TLIOrvwQf0YzuhwVZAPF8frQ4cjdppAN0dRmExEd/6wqw==}
+    engines: {node: '>=12.0.0'}
 
   js-yaml@4.3.3:
     resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
@@ -2347,6 +2354,8 @@ snapshots:
       is-extglob: 2.1.1
 
   isexe@2.0.0: {}
+
+  js-aruco2@2.0.0: {}
 
   js-yaml@4.3.3:
     dependencies:

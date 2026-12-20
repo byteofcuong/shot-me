@@ -66,6 +66,7 @@ const claim = (target: number[] | null, over: Partial<ShotClaim> = {}): ShotClai
   bbox: target ? { x: 0.3, y: 0.1, w: 0.4, h: 0.85 } : null,
   hitZone: target ? "head" : null,
   geoPose: null,
+  tagId: null,
   ...over,
 });
 

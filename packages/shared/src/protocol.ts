@@ -26,6 +26,9 @@ export const SHOT_MAX_SKEW_MS = 2500;
 export const FIRE_RATE_TOLERANCE = 0.75;
 /** GeoPoseUpdate faster than this is ignored. */
 export const GEO_UPDATE_MIN_INTERVAL_MS = 400;
+/** AprilTag family printed for `apriltag` mode, and its id range (587 codes in 36h11). */
+export const TAG_FAMILY = "APRILTAG_36h11";
+export const TAG_ID_MAX = 586;
 
 export const TeamIdSchema = z.enum(["red", "blue"]);
 export const WeaponIdSchema = z.enum(["pistol", "rifle", "sniper"]) satisfies z.ZodType<WeaponId>;
@@ -79,6 +82,11 @@ export const ProfileSubmittedSchema = z.object({
     .max(PROFILE_MAX_EMBEDDINGS),
 });
 
+export const TagIdSchema = z.number().int().min(0).max(TAG_ID_MAX);
+
+/** `apriltag` mode: the sender read `tagId` on `subjectId`'s shirt (ontology TagBinding, I20). */
+export const TagScannedSchema = z.object({ subjectId: PlayerIdSchema, tagId: TagIdSchema });
+
 export type CreateRoom = z.infer<typeof CreateRoomSchema>;
 export type JoinRoom = z.infer<typeof JoinRoomSchema>;
 export type ResumeSession = z.infer<typeof ResumeSessionSchema>;
@@ -86,6 +94,7 @@ export type SetTeam = z.infer<typeof SetTeamSchema>;
 export type SetReady = z.infer<typeof SetReadySchema>;
 export type UpdateSettings = z.infer<typeof UpdateSettingsSchema>;
 export type ProfileSubmitted = z.infer<typeof ProfileSubmittedSchema>;
+export type TagScanned = z.infer<typeof TagScannedSchema>;
 
 export const GeoPoseSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -103,6 +112,7 @@ export const BBoxSchema = z.object({ x: Unit, y: Unit, w: Unit, h: Unit });
 /**
  * One trigger pull. `targetEmbedding`, `bbox` and `hitZone` describe the person in the crosshair and are all
  * null when there was nobody: the shot still costs ammo. `t` is the shooter's estimate of server time.
+ * In `apriltag` mode `tagId` names the tag in the crosshair and replaces re-ID (ontology I21).
  */
 export const ShotClaimSchema = z.object({
   shotId: z.string().min(8).max(40),
@@ -112,6 +122,7 @@ export const ShotClaimSchema = z.object({
   bbox: BBoxSchema.nullable(),
   hitZone: HitZoneSchema.nullable(),
   geoPose: GeoPoseSchema.nullable(),
+  tagId: TagIdSchema.nullable().default(null),
 });
 export type ShotClaim = z.infer<typeof ShotClaimSchema>;
 
@@ -147,6 +158,8 @@ export interface PublicPlayer {
   connected: boolean;
   isHost: boolean;
   vitals: PlayerVitals;
+  /** `apriltag` mode: the tag this player wears (TagBinding), once scanned. */
+  tagId: number | null;
 }
 
 /** Who should scan whom during `scanning`. A suggestion: anyone may scan anyone else (ontology I14). */
@@ -227,6 +240,7 @@ export const ERROR_CODES = [
   "stale-shot",
   "fire-rate",
   "reloading",
+  "tag-taken",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -242,6 +256,7 @@ export interface ClientToServerEvents {
   UpdateSettings: (msg: UpdateSettings, ack: (res: Ack) => void) => void;
   StartMatch: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
   ProfileSubmitted: (msg: ProfileSubmitted, ack: (res: Ack) => void) => void;
+  TagScanned: (msg: TagScanned, ack: (res: Ack) => void) => void;
   ReturnToLobby: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
   GeoPoseUpdate: (msg: GeoPose, ack?: (res: Ack) => void) => void;
   ShotClaim: (msg: ShotClaim, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;

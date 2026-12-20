@@ -7,6 +7,8 @@ import {
   PROFILE_MIN_EMBEDDINGS,
   ProfileSubmittedSchema,
   ShotClaimSchema,
+  TAG_ID_MAX,
+  TagScannedSchema,
   UpdateSettingsSchema,
 } from "../src/protocol.js";
 
@@ -52,5 +54,18 @@ describe("protocol schemas", () => {
     expect(ShotClaimSchema.safeParse({ ...full, bbox: { x: 2, y: 0, w: 0, h: 0 } }).success).toBe(false);
     expect(ShotClaimSchema.safeParse({ ...full, weaponId: "bazooka" }).success).toBe(false);
     expect(ShotClaimSchema.safeParse({ ...full, geoPose: { ...full.geoPose, lat: 91 } }).success).toBe(false);
+  });
+
+  it("defaults ShotClaim.tagId to null and bounds it to the tag family", () => {
+    const base = { shotId: "abcdefgh1", weaponId: "rifle", t: 1, targetEmbedding: null, bbox: null, hitZone: null, geoPose: null };
+    expect(ShotClaimSchema.parse(base).tagId).toBeNull();
+    expect(ShotClaimSchema.parse({ ...base, tagId: 12 }).tagId).toBe(12);
+    expect(ShotClaimSchema.safeParse({ ...base, tagId: TAG_ID_MAX + 1 }).success).toBe(false);
+    expect(ShotClaimSchema.safeParse({ ...base, tagId: 1.5 }).success).toBe(false);
+  });
+
+  it("validates TagScanned", () => {
+    expect(TagScannedSchema.safeParse({ subjectId: "abcdefgh", tagId: 0 }).success).toBe(true);
+    expect(TagScannedSchema.safeParse({ subjectId: "abcdefgh", tagId: -1 }).success).toBe(false);
   });
 });

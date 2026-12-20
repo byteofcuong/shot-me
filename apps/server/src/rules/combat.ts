@@ -3,11 +3,13 @@
  * @shot-me/shared (decideHit); this file decides whether a shot may be fired, what it costs and what it does.
  */
 import {
+  DEFAULT_FUSION_PARAMS,
   FIRE_RATE_TOLERANCE,
   SHOT_MAX_SKEW_MS,
   WEAPONS,
   ZONE_MULTIPLIER,
   decideHit,
+  geoLikelihood,
   type AmmoState,
   type Embedding,
   type FusionCandidate,
@@ -112,27 +114,12 @@ export function fireShot(
     ...rejected(next, claim.shotId, reason, shooterId),
     ammo,
   });
-  if (claim.targetEmbedding === null) return reject("no-target");
-  if (next.embeddingDim !== null && claim.targetEmbedding.length !== next.embeddingDim)
-    return reject("low-confidence");
-
-  const candidates: FusionCandidate[] = active(next)
-    .filter((p) => p.playerId !== shooterId && p.status === "alive" && ctx.profiles.has(p.playerId))
-    .map((p) => ({
-      playerId: p.playerId,
-      isEnemy: p.teamId !== me.teamId,
-      profile: ctx.profiles.get(p.playerId)!,
-      geoPose: ctx.poses.get(p.playerId) ?? null,
-    }));
-  const decision = decideHit({
-    shot: claim.targetEmbedding,
-    // The shooter's own pose rides with the shot; restamp it with server time (I16).
-    shooterPose: claim.geoPose ? { ...claim.geoPose, t: now } : (ctx.poses.get(shooterId) ?? null),
-    candidates,
-    maxRangeM: weapon.maxRangeM,
-    now,
-    params: ctx.params,
-  });
+  // The shooter's own pose rides with the shot; restamp it with server time (I16).
+  const shooterPose = claim.geoPose ? { ...claim.geoPose, t: now } : (ctx.poses.get(shooterId) ?? null);
+  const decision =
+    next.settings.detectionMode === "apriltag"
+      ? decideTag(next, me, claim, shooterPose, ctx, weapon.maxRangeM, now)
+      : decideAppearance(next, me, claim, shooterPose, ctx, weapon.maxRangeM, now);
   if (decision.kind === "reject") return reject(decision.reason);
 
   const target = next.players.find((p) => p.playerId === decision.targetId)!;
@@ -169,6 +156,55 @@ export function fireShot(
     return { ...done(next, [stateChange(next)], combat), ammo };
   }
   return { ...done(next, [], combat), ammo };
+}
+
+type Decision = { kind: "hit"; targetId: string } | { kind: "reject"; reason: RejectReason };
+
+/** `fusion` mode: re-ID against AppearanceProfiles + geo gate (shared decideHit, ADR 0003). */
+function decideAppearance(
+  room: Room,
+  me: PlayerRecord,
+  claim: ShotClaim,
+  shooterPose: GeoPose | null,
+  ctx: ShotContext,
+  maxRangeM: number,
+  now: number,
+): Decision {
+  if (claim.targetEmbedding === null) return { kind: "reject", reason: "no-target" };
+  if (room.embeddingDim !== null && claim.targetEmbedding.length !== room.embeddingDim)
+    return { kind: "reject", reason: "low-confidence" };
+  const candidates: FusionCandidate[] = active(room)
+    .filter((p) => p.playerId !== me.playerId && p.status === "alive" && ctx.profiles.has(p.playerId))
+    .map((p) => ({
+      playerId: p.playerId,
+      isEnemy: p.teamId !== me.teamId,
+      profile: ctx.profiles.get(p.playerId)!,
+      geoPose: ctx.poses.get(p.playerId) ?? null,
+    }));
+  return decideHit({ shot: claim.targetEmbedding, shooterPose, candidates, maxRangeM, now, params: ctx.params });
+}
+
+/**
+ * `apriltag` mode (I21): the tag names the target exactly; the geo gate and the team rule still apply, in the same
+ * order as fusion (out-of-view before friendly).
+ */
+function decideTag(
+  room: Room,
+  me: PlayerRecord,
+  claim: ShotClaim,
+  shooterPose: GeoPose | null,
+  ctx: ShotContext,
+  maxRangeM: number,
+  now: number,
+): Decision {
+  if (claim.tagId === null) return { kind: "reject", reason: "no-target" };
+  const target = active(room).find((p) => p.tagId === claim.tagId && p.playerId !== me.playerId);
+  if (!target || target.status !== "alive") return { kind: "reject", reason: "no-candidates" };
+  const params = { ...DEFAULT_FUSION_PARAMS, ...ctx.params };
+  const geo = geoLikelihood(shooterPose, ctx.poses.get(target.playerId) ?? null, maxRangeM, now, params);
+  if (geo === 0) return { kind: "reject", reason: "out-of-view" };
+  if (target.teamId === me.teamId) return { kind: "reject", reason: "friendly" };
+  return { kind: "hit", targetId: target.playerId };
 }
 
 function rejected(room: Room, shotId: string, reason: RejectReason, to: string): Result {

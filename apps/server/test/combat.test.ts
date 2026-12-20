@@ -52,6 +52,7 @@ function shot(target: number | null, over: Partial<ShotClaim> = {}): ShotClaim {
     bbox: target === null ? null : { x: 0.4, y: 0.1, w: 0.2, h: 0.8 },
     hitZone: target === null ? null : "torso",
     geoPose: null,
+    tagId: null,
     ...over,
   };
 }

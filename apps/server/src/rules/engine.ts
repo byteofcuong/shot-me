@@ -52,6 +52,8 @@ export interface PlayerRecord {
   magazines: Record<WeaponId, Magazine>;
   /** Last shot ids, to drop duplicates (ontology I4). */
   recentShots: string[];
+  /** `apriltag` mode: TagBinding, scanned during `scanning`, cleared in the lobby (I20). */
+  tagId: number | null;
 }
 
 export interface Room {
@@ -136,6 +138,7 @@ function newPlayer(room: Room | null, nickname: string, ids: Ids, teamId: TeamId
     connected: true,
     disconnectedAt: null,
     joinedAt: now,
+    tagId: null,
     ...freshVitals(),
   };
 }
@@ -302,7 +305,7 @@ export function submitProfile(
   now: number,
 ): Result {
   return withPlayer(room, scannerId, (next) => {
-    if (next.state !== "scanning") return fail("bad-state");
+    if (next.state !== "scanning" || next.settings.detectionMode !== "fusion") return fail("bad-state"); // I21
     if (subjectId === scannerId) return fail("invalid"); // I14: nobody profiles themselves
     const subject = active(next).find((p) => p.playerId === subjectId);
     if (!subject) return fail("not-in-room");
@@ -311,6 +314,23 @@ export function submitProfile(
     }
     next.embedderVersion = embedderVersion;
     next.embeddingDim = embeddingDim;
+    subject.status = "profiled";
+    return done(next, settleScanning(next, now));
+  });
+}
+
+/**
+ * `apriltag` mode: `scannerId` read `tagId` on `subjectId`'s shirt. One tag per person in the room, nobody scans
+ * their own tag, re-scanning overwrites (I20). Starts the countdown once everyone has a TagBinding.
+ */
+export function scanTag(room: Room, scannerId: string, subjectId: string, tagId: number, now: number): Result {
+  return withPlayer(room, scannerId, (next) => {
+    if (next.state !== "scanning" || next.settings.detectionMode !== "apriltag") return fail("bad-state"); // I21
+    if (subjectId === scannerId) return fail("invalid");
+    const subject = active(next).find((p) => p.playerId === subjectId);
+    if (!subject) return fail("not-in-room");
+    if (active(next).some((p) => p.tagId === tagId && p.playerId !== subjectId)) return fail("tag-taken");
+    subject.tagId = tagId;
     subject.status = "profiled";
     return done(next, settleScanning(next, now));
   });
@@ -356,6 +376,7 @@ function resetToLobby(room: Room): void {
   for (const p of room.players) {
     p.status = "joined";
     p.ready = false;
+    p.tagId = null;
     Object.assign(p, freshVitals());
   }
   migrateHost(room);
@@ -428,6 +449,7 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     connected: p.connected,
     isHost: p.playerId === room.hostId,
     vitals: { hp: p.hp, kills: p.kills, deaths: p.deaths, respawnAt: p.respawnAt },
+    tagId: p.tagId,
   }));
   return {
     roomCode: room.roomCode,

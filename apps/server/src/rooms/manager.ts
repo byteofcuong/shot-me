@@ -10,6 +10,7 @@ import {
   SetReadySchema,
   SetTeamSchema,
   ShotClaimSchema,
+  TagScannedSchema,
   UpdateSettingsSchema,
   type Ack,
   type ClientToServerEvents,
@@ -217,6 +218,10 @@ export class RoomManager {
         store.set(subjectId, { playerId: subjectId, embeddings: normalized, embedderVersion, scannedBy: playerId });
         return this.commit(roomCode, result);
       }),
+    );
+
+    on("TagScanned", TagScannedSchema, ({ subjectId, tagId }) =>
+      seated(({ roomCode, playerId }, room) => this.commit(roomCode, rules.scanTag(room, playerId, subjectId, tagId, this.now()))),
     );
 
     on("GeoPoseUpdate", GeoPoseUpdateSchema, (pose) =>
