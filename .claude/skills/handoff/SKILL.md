@@ -34,21 +34,27 @@ Mục tiêu: phiên sau (người hoặc Claude) đọc 1 file là làm tiếp �
 - Giai đoạn: <phase trong kế hoạch, vd. "Phase 0 – Re-ID prototype">
 
 ## Đã xong
+
 - <việc> — <file/commit>
 
 ## Đang dở
+
 - <việc> — <trạng thái chính xác, chỗ dừng>
 
 ## Bước tiếp theo (theo thứ tự)
+
 1. <hành động cụ thể, kiểm chứng được>
 
 ## Quyết định & lý do
+
 - <quyết định> — <vì sao> (ADR: docs/decisions/XXXX-...)
 
 ## Rủi ro / câu hỏi mở
+
 - <cần người dùng trả lời gì, hoặc điều chưa chắc>
 
 ## Trạng thái kiểm chứng
+
 - Build: <pass/fail/chưa chạy> · Test: <pass/fail/chưa chạy> · Thử trên điện thoại thật: <có/chưa>
 ```
 

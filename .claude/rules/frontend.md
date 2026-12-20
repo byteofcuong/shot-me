@@ -2,6 +2,7 @@
 paths:
   - "apps/web/**"
 ---
+
 # Quy tắc frontend (apps/web)
 
 - Mobile-first, dọc (portrait). Kiểm tra trên viewport 375×812 và 412×915.

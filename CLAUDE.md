@@ -6,23 +6,34 @@ ngắm vào người thật và "bắn". Hai đội, luật tử chiến đồng
 ## Phương pháp nhận diện trúng đạn (ĐÃ CHỐT, xem docs/decisions/0001-hit-detection-fusion.md)
 
 Kết hợp 3 lớp, theo thứ tự:
+
 1. **Person detection + pose** (MediaPipe Tasks Vision): có người thật trong tâm ngắm không, trúng vùng nào (head/torso/limb).
 2. **Appearance re-ID**: so ngoại hình người trong tâm ngắm với hồ sơ ngoại hình (AppearanceProfile) đã quét ở sảnh chờ → xếp hạng ứng viên.
 3. **GeoPose gate** (GPS + la bàn): server loại ứng viên sai hướng/quá xa, đồng thời là lớp chống gian lận.
-Chế độ tuỳ chọn: **AprilTag** cho nhóm muốn chính xác tuyệt đối.
+   Chế độ tuỳ chọn: **AprilTag** cho nhóm muốn chính xác tuyệt đối.
 
 ## Thuật ngữ
 
 Mọi tên entity, event, state PHẢI khớp `docs/ontology.md`. Thêm khái niệm mới → cập nhật ontology trước
 (dùng skill `ontology`). Không tự đặt tên đồng nghĩa (vd. đã có `Hit` thì không tạo `Damage Event`).
 
-## Kiến trúc dự kiến (monorepo pnpm)
+## Kiến trúc (monorepo pnpm)
 
 - `apps/web` — Vite + TypeScript, camera, vision pipeline, HUD, PWA.
 - `apps/server` — Node.js + Socket.IO, server có thẩm quyền (authoritative) cho phòng, máu, điểm, hồi sinh.
 - `packages/shared` — kiểu dữ liệu và schema message (zod) dùng chung client/server.
 
-Lệnh build/test sẽ được điền vào đây khi scaffold xong.
+## Lệnh
+
+```bash
+pnpm install            # cài phụ thuộc (Node >= 22, pnpm 10)
+pnpm dev:web            # Vite dev server (http://localhost:5173, --host để thử trên điện thoại cùng mạng)
+pnpm dev:server         # server Socket.IO (http://localhost:3001, /health)
+pnpm check              # typecheck + lint + test + build — chạy trước mỗi commit
+pnpm --filter @shot-me/shared test   # test một package
+```
+
+Kế hoạch đầy đủ theo phase: `docs/plan.md`.
 
 ## Quy tắc bắt buộc
 

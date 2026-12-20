@@ -2,6 +2,7 @@
 paths:
   - "packages/shared/**"
 ---
+
 # Quy tắc packages/shared
 
 - Chứa kiểu dữ liệu, zod schema, hằng số luật game dùng chung. Không chứa code phụ thuộc DOM hoặc Node.

@@ -2,6 +2,7 @@
 paths:
   - "apps/server/**"
 ---
+
 # Quy tắc backend (apps/server)
 
 - Server là nguồn sự thật duy nhất cho MatchState, HP, Kill, Score, Respawn.

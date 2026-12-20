@@ -2,6 +2,7 @@
 paths:
   - "apps/web/src/vision/**"
 ---
+
 # Quy tắc vision pipeline
 
 - Pipeline: frame → person detection/pose → crop người trong tâm ngắm → re-ID embedding → candidate ranking.

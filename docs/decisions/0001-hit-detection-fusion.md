@@ -10,18 +10,19 @@ Webapp phải chạy trên Safari iOS → không có Web Bluetooth, UWB, điều
 
 ## Các phương án đã xét
 
-| Phương án | Kết luận |
-|---|---|
-| ArUco/AprilTag dán áo | Chính xác nhất, nhưng phải in → giữ làm chế độ tuỳ chọn |
-| Màu áo đội + pose | Chỉ biết đội, không biết người → không đủ |
-| Nhận diện khuôn mặt | Nặng, nhạy cảm, bắn sau lưng không được → loại |
-| Appearance re-ID | Không cần đồ, biết người → **chọn** làm lớp nhận dạng chính |
-| GPS + la bàn | Không đủ chính xác một mình → **chọn** làm lớp lọc & chống gian lận |
-| Bluetooth/UWB, flash | Không có trên web iOS → loại |
+| Phương án             | Kết luận                                                            |
+| --------------------- | ------------------------------------------------------------------- |
+| ArUco/AprilTag dán áo | Chính xác nhất, nhưng phải in → giữ làm chế độ tuỳ chọn             |
+| Màu áo đội + pose     | Chỉ biết đội, không biết người → không đủ                           |
+| Nhận diện khuôn mặt   | Nặng, nhạy cảm, bắn sau lưng không được → loại                      |
+| Appearance re-ID      | Không cần đồ, biết người → **chọn** làm lớp nhận dạng chính         |
+| GPS + la bàn          | Không đủ chính xác một mình → **chọn** làm lớp lọc & chống gian lận |
+| Bluetooth/UWB, flash  | Không có trên web iOS → loại                                        |
 
 ## Quyết định
 
 Pipeline mỗi phát bắn:
+
 1. **Detect** — MediaPipe person detection/pose trên frame hiện tại. Không có người trong tâm ngắm → trượt.
 2. **Zone** — keypoint pose xác định `HitZone` (head/torso/limb).
 3. **Re-ID** — crop người trong tâm ngắm → embedding → cosine similarity với `AppearanceProfile` của **đội đối phương** → `Candidate[]`.

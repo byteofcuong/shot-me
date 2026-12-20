@@ -1,0 +1,98 @@
+import { DEFAULT_FUSION_PARAMS, type FusionParams } from "./constants.js";
+import { angleDiffDeg, bearingDeg, distanceM, toDeg } from "./geo.js";
+import type { Embedding, GeoPose } from "./types.js";
+import { maxCosine } from "./vector.js";
+
+/**
+ * Hit attribution (ADR 0001). Pure: the server calls it to decide, the client may call it for debugging.
+ *
+ * Candidates should include every living player except the shooter, teammates too: a teammate in the
+ * crosshair must win the ranking and cause a "friendly" rejection instead of being mistaken for an enemy.
+ */
+export interface FusionCandidate {
+  playerId: string;
+  isEnemy: boolean;
+  profile: readonly Embedding[];
+  geoPose: GeoPose | null;
+}
+
+export interface FusionInput {
+  shot: Embedding;
+  shooterPose: GeoPose | null;
+  candidates: readonly FusionCandidate[];
+  maxRangeM: number;
+  now: number;
+  params?: Partial<FusionParams>;
+}
+
+export interface FusionScore {
+  playerId: string;
+  isEnemy: boolean;
+  /** Best cosine similarity against the candidate's profile. */
+  reid: number;
+  /** Geo likelihood in [0, 1]; 1 means neutral (no usable geo data). */
+  geo: number;
+  /** Posterior after softmax(reid) x geo, normalised over candidates. */
+  fused: number;
+}
+
+export type RejectReason = "no-candidates" | "out-of-view" | "low-confidence" | "ambiguous" | "friendly";
+
+export type FusionDecision =
+  | { kind: "hit"; targetId: string; scores: FusionScore[] }
+  | { kind: "reject"; reason: RejectReason; scores: FusionScore[] };
+
+function usablePose(p: GeoPose | null, now: number, params: FusionParams): p is GeoPose {
+  return p !== null && p.accuracyM <= params.gpsMaxAccuracyM && now - p.t <= params.maxPoseAgeMs;
+}
+
+/** Likelihood that `target` is in the shooter's line of fire. Returns 1 (neutral) when geo data is unusable. */
+export function geoLikelihood(
+  shooter: GeoPose | null,
+  target: GeoPose | null,
+  maxRangeM: number,
+  now: number,
+  params: FusionParams = DEFAULT_FUSION_PARAMS,
+): number {
+  if (!usablePose(shooter, now, params) || !usablePose(target, now, params)) return 1;
+  if (shooter.headingDeg === null) return 1;
+  const gpsErr = Math.hypot(shooter.accuracyM, target.accuracyM);
+  const d = distanceM(shooter, target);
+  if (d - gpsErr > maxRangeM) return 0;
+  const headingErr = shooter.headingAccuracyDeg ?? params.defaultHeadingAccuracyDeg;
+  const sigma = headingErr + toDeg(Math.atan(gpsErr / Math.max(d, 1)));
+  const delta = angleDiffDeg(shooter.headingDeg, bearingDeg(shooter, target));
+  return Math.exp(-((delta / sigma) ** 2));
+}
+
+export function scoreCandidates(input: FusionInput): FusionScore[] {
+  const params = { ...DEFAULT_FUSION_PARAMS, ...input.params };
+  const raw = input.candidates.map((c) => ({
+    playerId: c.playerId,
+    isEnemy: c.isEnemy,
+    reid: maxCosine(input.shot, c.profile),
+    geo: geoLikelihood(input.shooterPose, c.geoPose, input.maxRangeM, input.now, params),
+  }));
+  if (raw.length === 0) return [];
+  const maxLogit = Math.max(...raw.map((r) => r.reid / params.temperature));
+  const unnorm = raw.map((r) => Math.exp(r.reid / params.temperature - maxLogit) * r.geo);
+  const total = unnorm.reduce((a, b) => a + b, 0);
+  return raw
+    .map((r, i) => ({ ...r, fused: total > 0 ? unnorm[i]! / total : 0 }))
+    .sort((a, b) => b.fused - a.fused || b.reid - a.reid);
+}
+
+export function decideHit(input: FusionInput): FusionDecision {
+  const params = { ...DEFAULT_FUSION_PARAMS, ...input.params };
+  const scores = scoreCandidates(input);
+  const [top, second] = scores;
+  if (!top) return { kind: "reject", reason: "no-candidates", scores };
+  if (top.fused === 0) return { kind: "reject", reason: "out-of-view", scores };
+  if (top.reid < params.minReid) return { kind: "reject", reason: "low-confidence", scores };
+  // Strong appearance match but split between look-alikes: ambiguous, not low confidence.
+  if (second && top.fused - second.fused < params.minMargin)
+    return { kind: "reject", reason: "ambiguous", scores };
+  if (top.fused < params.minFused) return { kind: "reject", reason: "low-confidence", scores };
+  if (!top.isEnemy) return { kind: "reject", reason: "friendly", scores };
+  return { kind: "hit", targetId: top.playerId, scores };
+}
