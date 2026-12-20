@@ -21,8 +21,13 @@ export function saveSession(s: RoomJoined | null): void {
 export const loadNickname = (): string => localStorage.getItem(NICKNAME_KEY) ?? "";
 export const saveNickname = (n: string): void => localStorage.setItem(NICKNAME_KEY, n);
 
+/**
+ * Where the game server lives: VITE_SERVER_URL when the web app is hosted elsewhere; in development the
+ * server runs beside Vite on port 3001; otherwise the same server that served this page.
+ */
 export function serverUrl(): string {
   const configured = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (configured) return configured.replace(/\/$/, "");
-  return `${location.protocol}//${location.hostname}:3001`;
+  if (import.meta.env.DEV) return `${location.protocol}//${location.hostname}:3001`;
+  return location.origin;
 }

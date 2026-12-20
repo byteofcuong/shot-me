@@ -1,188 +1,117 @@
-# Hướng dẫn deploy Shot Me (miễn phí)
+# Hướng dẫn deploy Shot Me (miễn phí, chỉ cần Render)
 
-Shot Me gồm hai phần, deploy ở hai nơi:
+Chỉ cần **một dịch vụ Render**: nó vừa chạy server game, vừa phục vụ trang web. Web và server dùng chung một
+địa chỉ, nên không phải cài `CORS_ORIGINS` hay địa chỉ server.
 
-| Phần                               | Thư mục       | Nơi chạy          | Địa chỉ sau khi deploy                |
-| ---------------------------------- | ------------- | ----------------- | ------------------------------------- |
-| Server game (phòng, đội, luật)     | `apps/server` | Render, gói Free  | `https://shot-me-server.onrender.com` |
-| Web (giao diện, camera, nhận diện) | `apps/web`    | Vercel, gói Hobby | `https://shot-me.vercel.app`          |
+Kết quả: một địa chỉ dạng `https://shot-me.onrender.com`, mở trên điện thoại là chơi.
+Nếu tên `shot-me` đã có người dùng, Render thêm đuôi, ví dụ `https://shot-me-x1y2.onrender.com`.
 
-Tên miền thật có thể khác nếu tên đã có người dùng (ví dụ `shot-me-server-x1y2.onrender.com`). Ghi lại địa chỉ
-thật ở mỗi bước, các bước sau cần dùng.
-
-**Thứ tự bắt buộc: Render → Vercel → quay lại Render.**
-Web cần biết địa chỉ server lúc build. Server cần biết địa chỉ web để chỉ cho đúng trang đó kết nối.
-
-Tổng thời gian khoảng 15–20 phút. Không cần thẻ tín dụng.
+Tổng thời gian khoảng 10 phút. Không cần thẻ tín dụng.
 
 ---
 
-## Chuẩn bị
+## Bước 0: Đặt `main` làm nhánh mặc định (làm một lần)
 
-- Tài khoản GitHub có quyền với repo `byteofcuong/shot-me`.
-- Code nằm ở nhánh `main` (nhánh mặc định của repo). Render và Vercel đều deploy từ nhánh này.
-- Một máy tính có trình duyệt. Làm trên điện thoại được nhưng màn hình cài đặt khá chật.
+1. Mở `https://github.com/byteofcuong/shot-me`, vào **Settings** → **General**.
+2. Ở mục **Default branch**, bấm biểu tượng ⇄, chọn `main`, bấm **Update**, rồi bấm
+   **I understand, update the default branch**.
 
----
+## Bước 1: Tạo tài khoản Render
 
-## Bước 1 — Deploy server lên Render
-
-### 1.1. Tạo tài khoản và nối GitHub
-
-1. Mở https://dashboard.render.com và bấm **Sign in with GitHub** (hoặc **Get Started** → **GitHub**).
-2. GitHub hỏi quyền cho Render: bấm **Authorize Render**.
+1. Mở https://dashboard.render.com và bấm **Sign in with GitHub**.
+2. GitHub hỏi quyền: bấm **Authorize Render**.
 3. Nếu Render hỏi tên workspace, điền gì cũng được (ví dụ `shot-me`).
+4. Nếu Render gửi email xác minh: kiểm tra cả thư mục **Spam** và **Quảng cáo**. Đăng nhập bằng GitHub thường
+   không phải xác minh thêm.
 
-### 1.2. Tạo dịch vụ từ Blueprint
+## Bước 2: Tạo dịch vụ từ Blueprint
 
 Blueprint là file `render.yaml` ở gốc repo. Render đọc file này để tự điền mọi cài đặt (lệnh build, lệnh chạy,
-gói Free, vùng Singapore, đường kiểm tra sức khoẻ `/health`), nên bạn không phải tự gõ.
+gói Free, vùng Singapore, đường kiểm tra `/health`), bạn không phải gõ gì.
 
-1. Ở dashboard, bấm nút **New +** (góc trên bên phải) và chọn **Blueprint**.
+1. Ở dashboard, bấm **New +** (góc trên bên phải) → **Blueprint**.
 2. Mục **Connect a repository**:
-   - Nếu chưa thấy `shot-me`, bấm **Configure account** (hoặc **Connect GitHub**). GitHub mở trang cài
-     ứng dụng Render: chọn **Only select repositories**, chọn `shot-me`, bấm **Install**.
-   - Quay lại Render và bấm **Connect** cạnh `byteofcuong/shot-me`.
-3. Màn hình cài Blueprint:
-   - **Blueprint Name**: `shot-me` (tuỳ ý).
+   - Nếu chưa thấy `shot-me`: bấm **Configure account** (hoặc **Connect GitHub**). GitHub mở trang cài ứng dụng
+     Render: chọn **Only select repositories**, chọn `shot-me`, bấm **Install**.
+   - Quay lại Render, bấm **Connect** cạnh `byteofcuong/shot-me`.
+3. Ở màn hình cài Blueprint:
+   - **Blueprint Name**: `shot-me`.
    - **Branch**: `main`.
-   - Render liệt kê dịch vụ sẽ tạo: **shot-me-server · Web Service · Free**.
-4. Mục biến môi trường, ô **CORS_ORIGINS**: lúc này chưa có địa chỉ web, nên tạm điền `*` (cho phép mọi trang).
-   Bước 3 sẽ khoá lại.
-5. Bấm **Apply** (hoặc **Deploy Blueprint**).
+   - Render liệt kê dịch vụ sẽ tạo: **shot-me · Web Service · Free**.
+4. Bấm **Apply** (hoặc **Deploy Blueprint**). Không có ô nào phải điền.
 
-### 1.3. Chờ build và kiểm tra
+## Bước 3: Chờ build và kiểm tra
 
-1. Bấm vào dịch vụ **shot-me-server** → tab **Logs**. Build lần đầu mất khoảng 2–4 phút. Thành công thì log có
-   các dòng:
+1. Bấm vào dịch vụ **shot-me** → tab **Logs**. Lần đầu mất khoảng 3–5 phút, vì phải tải model nhận diện
+   (khoảng 10 MB) và build cả web lẫn server. Thành công thì thấy:
    ```
    ==> Build successful 🎉
-   ==> Deploying...
-   {"level":30,...,"msg":"Server listening at http://0.0.0.0:10000"}
+   Server listening at http://0.0.0.0:10000
    ==> Your service is live 🎉
    ```
-   Dòng cảnh báo `CORS_ORIGINS is empty: any website may connect` là bình thường khi đang để `*`.
-2. Địa chỉ server nằm ở đầu trang dịch vụ, dạng `https://shot-me-server.onrender.com`. **Sao chép lại.**
-3. Mở `https://<địa-chỉ-server>/health` trên trình duyệt. Kết quả đúng là:
-   ```json
-   { "ok": true, "uptimeS": 12, "rooms": 0 }
-   ```
+2. Sao chép địa chỉ ở đầu trang dịch vụ, dạng `https://shot-me.onrender.com`.
+3. Mở `https://<địa-chỉ>/health`. Đúng thì thấy `{"ok":true,"uptimeS":12,"rooms":0}`.
+4. Mở `https://<địa-chỉ>`. Thấy logo tâm ngắm, chữ **SHOT ME** và nhãn **Online** (chấm xanh) là xong.
 
-Nếu build lỗi, xem phần **Xử lý sự cố** ở cuối trang.
+## Bước 4: Chơi thử trên điện thoại
 
----
+1. Mở địa chỉ bằng **Safari** (iPhone) hoặc **Chrome** (Android).
+2. Máy 1: nhập biệt danh, bấm **Tạo phòng**, rồi bấm nút chia sẻ (góc trên bên phải) để gửi link mời qua Zalo
+   hoặc Messenger.
+3. Máy 2: mở link mời (mã phòng đã điền sẵn) hoặc tự nhập mã 4 chữ, rồi bấm **Vào**.
+4. Thử đổi đội, bấm sẵn sàng, cho chủ phòng chỉnh luật, rồi bắt đầu trận.
+5. Thử nhận diện bằng camera ở `https://<địa-chỉ>/#/lab`. Lần đầu trình duyệt hỏi quyền camera: bấm
+   **Cho phép**.
 
-## Bước 2 — Deploy web lên Vercel
+Muốn có biểu tượng như app:
 
-### 2.1. Tạo tài khoản và nối GitHub
-
-1. Mở https://vercel.com/signup, chọn **Hobby** (miễn phí), điền tên, rồi bấm **Continue with GitHub**.
-2. GitHub hỏi quyền: bấm **Authorize Vercel**.
-
-### 2.2. Nhập project
-
-1. Ở dashboard, bấm **Add New…** → **Project**.
-2. Mục **Import Git Repository**:
-   - Nếu chưa thấy `shot-me`, bấm **Adjust GitHub App Permissions →**, chọn `shot-me` rồi **Save**.
-   - Bấm **Import** cạnh `shot-me`.
-3. Màn hình **Configure Project**, điền đúng như sau:
-
-   | Ô                         | Giá trị                                                                                   |
-   | ------------------------- | ----------------------------------------------------------------------------------------- |
-   | Project Name              | `shot-me` (thành tên miền `shot-me.vercel.app` nếu còn trống)                             |
-   | Framework Preset          | `Vite` (Vercel thường tự nhận ra)                                                         |
-   | **Root Directory**        | bấm **Edit**, chọn thư mục `apps/web`, bấm **Continue**. **Bước này quan trọng nhất**     |
-   | Build and Output Settings | để nguyên; file `apps/web/vercel.json` đã quy định lệnh cài, lệnh build và thư mục `dist` |
-
-4. Mở mục **Environment Variables** và thêm một biến:
-
-   | Key               | Value                                                                  |
-   | ----------------- | ---------------------------------------------------------------------- |
-   | `VITE_SERVER_URL` | địa chỉ server ở bước 1.3, ví dụ `https://shot-me-server.onrender.com` |
-
-   Lưu ý: phải có `https://`, **không** có dấu `/` ở cuối.
-
-5. Bấm **Deploy**. Build mất khoảng 1–2 phút; lúc build, Vercel tự tải model nhận diện (khoảng 10 MB).
-6. Xong sẽ thấy pháo giấy và nút **Continue to Dashboard**. Địa chỉ web nằm ở mục **Domains**, dạng
-   `https://shot-me.vercel.app`. **Sao chép lại.**
-
-### 2.3. Kiểm tra
-
-1. Mở địa chỉ web. Thấy logo tâm ngắm và chữ **SHOT ME** là đúng.
-2. Lần đầu có thể thấy nhãn "Đang đánh thức máy chủ…" khoảng 30–60 giây, vì server Render miễn phí đang ngủ.
-   Sau đó nhãn chuyển sang **Online** (chấm xanh).
-3. Nếu nhãn mãi không đổi: xem **Xử lý sự cố**.
-
----
-
-## Bước 3 — Khoá CORS (quay lại Render)
-
-Thay `*` bằng địa chỉ web để trang lạ không kết nối được vào server của bạn.
-
-1. Render → dịch vụ **shot-me-server** → menu trái **Environment**.
-2. Bấm **Edit** ở `CORS_ORIGINS`, thay `*` bằng:
-   ```
-   https://shot-me.vercel.app,https://shot-me-*.vercel.app
-   ```
-   - Thay `shot-me` bằng Project Name thật của bạn trên Vercel.
-   - Phần đầu là bản chính; phần có `*` cho các bản xem thử (preview) Vercel tạo cho từng nhánh hoặc pull request.
-   - Cách nhau bằng dấu phẩy, không có dấu cách, không có `/` ở cuối.
-3. Bấm **Save, rebuild, and deploy** (hoặc **Save Changes**). Render khởi động lại server trong khoảng 1 phút.
-4. Mở lại web, kiểm tra nhãn kết nối vẫn là **Online**.
-
----
-
-## Bước 4 — Chơi thử trên điện thoại
-
-1. Mở địa chỉ web bằng **Safari** (iPhone) hoặc **Chrome** (Android).
-2. Máy thứ nhất: nhập biệt danh, bấm **Tạo phòng**. Bấm nút chia sẻ để gửi link mời qua Zalo hoặc Messenger.
-3. Máy thứ hai: mở link mời (mã phòng đã điền sẵn) hoặc tự nhập mã 4 chữ, rồi bấm **Vào**.
-4. Thử: đổi đội, sẵn sàng, chủ phòng chỉnh luật, bắt đầu trận.
-5. Trang thử nhận diện bằng camera: `https://shot-me.vercel.app/#/lab`. Lần đầu trình duyệt hỏi quyền camera:
-   bấm **Cho phép**.
-
-Muốn có biểu tượng như app: Safari → nút **Chia sẻ** → **Thêm vào MH chính**; Chrome → menu **⋮** → **Thêm vào
-màn hình chính**.
+- Safari: **Chia sẻ** → **Thêm vào MH chính**.
+- Chrome: **⋮** → **Thêm vào màn hình chính**.
 
 ---
 
 ## Cập nhật sau này
 
-- Mỗi lần code mới được merge vào `main`: Render và Vercel **tự build và deploy lại**, không cần làm gì.
-- Mỗi pull request hoặc nhánh khác: Vercel tạo một **bản preview** với địa chỉ riêng (hiện trong pull request
-  trên GitHub). Bản preview vẫn dùng server chính trên Render (nhờ `https://shot-me-*.vercel.app` ở bước 3).
-- Đổi `VITE_SERVER_URL` trên Vercel thì phải build lại: Vercel → **Deployments** → bản mới nhất → **⋯** →
-  **Redeploy**. Biến này được gắn vào lúc build, không đọc lúc chạy.
+Mỗi lần code mới vào `main`, Render **tự build và deploy lại** (khoảng 3–5 phút), bạn không cần làm gì.
+Xem tiến trình ở tab **Events** của dịch vụ.
 
-## Giới hạn gói miễn phí
+## Giới hạn gói Free của Render
 
-- **Render Free**
-  - Server ngủ sau 15 phút không có ai truy cập; lần mở kế tiếp mất khoảng 1 phút để thức dậy.
-  - Mỗi lần server ngủ, khởi động lại hoặc deploy mới, mọi phòng đang mở đều bị xoá (dữ liệu nằm trong bộ nhớ).
-  - Được 750 giờ chạy mỗi tháng, đủ cho một server chạy suốt.
-  - Mẹo: trước buổi chơi, mở web trước 1–2 phút để server kịp thức.
-- **Vercel Hobby**
-  - Chỉ dùng phi thương mại.
-  - Băng thông 100 GB mỗi tháng, thừa sức cho nhóm bạn chơi.
+- Server ngủ sau 15 phút không ai truy cập. Lần mở sau đó **trang trắng khoảng 1 phút** trong lúc server
+  thức dậy; cứ để yên chờ.
+- Mẹo: trước buổi chơi, một người mở trang trước 1–2 phút.
+- Mỗi lần server ngủ, khởi động lại hoặc deploy mới, **mọi phòng đang mở bị xoá** (dữ liệu nằm trong bộ nhớ).
+- Có 750 giờ chạy mỗi tháng, đủ cho một dịch vụ chạy suốt.
+- Băng thông 100 GB mỗi tháng. Mỗi điện thoại tải khoảng 25 MB lần đầu (model nhận diện); các lần sau trình
+  duyệt dùng bản đã lưu.
 
 ---
 
 ## Xử lý sự cố
 
-| Triệu chứng                                           | Nguyên nhân thường gặp                          | Cách sửa                                                                                                                                |
-| ----------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Render build lỗi `ERR_PNPM_OUTDATED_LOCKFILE`         | `pnpm-lock.yaml` chưa khớp `package.json`       | Chạy `pnpm install` trên máy, commit lockfile, merge vào `main`                                                                         |
-| Render build lỗi liên quan đến Node                   | Sai phiên bản Node                              | Render → **Environment**: kiểm tra `NODE_VERSION` = `22`                                                                                |
-| `/health` không mở được, hoặc trả về 502              | Server đang khởi động hoặc vừa crash            | Đợi 1 phút; xem tab **Logs** trên Render                                                                                                |
-| Vercel báo `No Output Directory named "dist"`         | Quên đặt Root Directory                         | Vercel → **Settings → General → Root Directory** = `apps/web`, rồi Redeploy                                                             |
-| Vercel build lỗi lúc tải model (`fetch-assets`)       | Mạng tới Google Storage chập chờn               | Bấm **Redeploy**                                                                                                                        |
-| Web hiện "Đang đánh thức máy chủ…" mãi                | Sai hoặc thiếu `VITE_SERVER_URL`                | Kiểm tra biến trên Vercel (có `https://`, không có `/` cuối), rồi **Redeploy**                                                          |
-| Web hiện "Mất kết nối — đang thử lại" ngay sau bước 3 | `CORS_ORIGINS` không khớp địa chỉ web           | Sửa cho khớp từng ký tự (có `https://`, không có `/` cuối). Trên máy tính: F12 → **Console**; lỗi có chữ `CORS` là đúng nguyên nhân này |
-| Camera không bật                                      | Trình duyệt chặn quyền camera                   | iPhone: **Cài đặt → Safari → Camera → Cho phép**. Android: bấm biểu tượng ổ khoá trên thanh địa chỉ → **Quyền** → **Camera**            |
-| Vào phòng báo "Không tìm thấy phòng này" dù mã đúng   | Server vừa ngủ hoặc khởi động lại nên mất phòng | Tạo phòng mới                                                                                                                           |
+| Triệu chứng                               | Cách sửa                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Build lỗi `ERR_PNPM_OUTDATED_LOCKFILE`    | Lockfile không khớp, báo mình sửa rồi merge lại vào `main`                                                    |
+| Build lỗi lúc tải model (`fetch-assets`)  | Mạng chập chờn. Bấm **Manual Deploy** → **Deploy latest commit**                                              |
+| Log có `WEB_DIST=... has no index.html`   | Web build chưa xong hoặc bị lỗi. Xem các dòng lỗi phía trên trong Logs                                        |
+| `/health` không mở được, hoặc báo 502     | Server đang khởi động; đợi 1 phút. Vẫn lỗi thì xem tab **Logs**                                               |
+| Trang trắng rất lâu (hơn 2 phút)          | Xem tab **Events**: có thể đang deploy. Tải lại trang                                                         |
+| Nhãn "Mất kết nối — đang thử lại"         | Mạng điện thoại yếu hoặc server vừa khởi động lại; game tự kết nối lại                                        |
+| Camera không bật                          | iPhone: **Cài đặt → Safari → Camera → Cho phép**. Android: ổ khoá trên thanh địa chỉ → **Quyền** → **Camera** |
+| Báo "Không tìm thấy phòng này" dù mã đúng | Server vừa ngủ hoặc khởi động lại nên phòng đã mất. Tạo phòng mới                                             |
+
+---
+
+## Tuỳ chọn: tách web sang Vercel
+
+Không cần nếu đã chạy bằng cách trên. Chỉ dùng khi muốn trang web mở ngay cả lúc server Render đang ngủ.
+
+1. Vercel → **Add New… → Project** → chọn repo `shot-me` → **Root Directory**: `apps/web`.
+2. Thêm biến `VITE_SERVER_URL` = địa chỉ Render (có `https://`, không có `/` cuối), rồi **Deploy**.
+3. Trên Render → **Environment**, thêm `CORS_ORIGINS` = `https://<tên>.vercel.app,https://<tên>-*.vercel.app`.
 
 ## Thử nhanh trong mạng LAN (không cần deploy)
 
-Chạy `pnpm dev:server` và `pnpm dev:web`, rồi mở `http://<ip-máy-tính>:5173` trên điện thoại cùng mạng Wi-Fi.
-Trình duyệt điện thoại chặn camera trên HTTP (trừ `localhost`), nên cách này chỉ dùng để xem giao diện và thử
-sảnh chờ.
+Chạy `pnpm dev:server` và `pnpm dev:web`, rồi mở `http://<ip-máy-tính>:5173` trên điện thoại cùng Wi-Fi.
+Trình duyệt điện thoại chặn camera trên HTTP (trừ `localhost`), nên cách này chỉ để xem giao diện và thử sảnh
+chờ.

@@ -1,18 +1,24 @@
-# Render Blueprint for the Shot Me game server (free plan).
-# Render dashboard → New → Blueprint → pick this repo. Fill CORS_ORIGINS when asked.
+# Render Blueprint: one free web service runs the game server and serves the web app (same origin,
+# so no CORS or server-URL setup). Render dashboard → New → Blueprint → pick this repo → Apply.
 services:
   - type: web
-    name: shot-me-server
+    name: shot-me
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@shot-me/server..." && npx --yes pnpm@10.28.0 --filter @shot-me/server build
+    buildCommand: >-
+      npx --yes pnpm@10.28.0 install --frozen-lockfile --filter "@shot-me/server..." --filter "@shot-me/web..."
+      && npx --yes pnpm@10.28.0 --filter @shot-me/web --filter @shot-me/server build
     startCommand: node apps/server/dist/index.js
     healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Comma-separated web origins, e.g. https://shot-me.vercel.app,https://shot-me-*.vercel.app
-      - key: CORS_ORIGINS
-        sync: false
+      # The built web app this service serves; paths are relative to the repo root.
+      - key: WEB_DIST
+        value: apps/web/dist
+      # Only needed if the web app is also hosted elsewhere (e.g. Vercel): comma-separated origins,
+      # * allowed inside a host name. Leave unset otherwise.
+      # - key: CORS_ORIGINS
+      #   value: https://shot-me.vercel.app,https://shot-me-*.vercel.app

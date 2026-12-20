@@ -479,7 +479,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.92) 28%);
+  /* Opaque from just below the top edge, so lobby content scrolling underneath never shows through the text. */
+  background: linear-gradient(180deg, rgba(4, 6, 10, 0), rgba(4, 6, 10, 0.94) 12px);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .hint {
   margin: 0;
