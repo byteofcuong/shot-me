@@ -16,6 +16,7 @@ export const vi = {
     needNickname: "Nhập biệt danh trước đã",
   },
   connection: {
+    online: "Online",
     waking: "Đang đánh thức máy chủ…",
     wakingHint: "Máy chủ miễn phí ngủ khi không ai chơi, lần đầu có thể mất khoảng 1 phút.",
     connecting: "Đang kết nối…",

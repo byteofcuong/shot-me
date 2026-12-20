@@ -58,3 +58,5 @@ Kế hoạch đầy đủ theo phase: `docs/plan.md`.
 ## Git
 
 Nhánh phát triển: `claude/tender-hopper-4dga7i`. Commit nhỏ, mô tả rõ. Không force-push.
+`main` là nhánh deploy (Render + Vercel tự deploy khi `main` đổi): chỉ đưa code vào `main` qua pull request
+đã qua CI, không push thẳng. Hướng dẫn deploy: `docs/deploy.md`.
