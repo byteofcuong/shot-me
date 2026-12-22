@@ -45,4 +45,4 @@
 - typecheck, lint, build: pass · Test: pass, 210 (shared 40, web 83, server 87) · Thử trên điện thoại thật: chưa.
 - E2E bằng Edge, hai người chơi, camera giả từ một ảnh: quét, mua, bắn, hạ, hồi sinh, 3 hiệp, tới `ended`; không lỗi console.
 - Chế độ mã dán áo: chỉ xem tới màn quét mã, chưa chơi hết trận trên giao diện mới.
-- Trang in mã: có đổi giao diện nhưng chưa mở xem.
+- Trang in mã: đã xem trên màn hình và bản in A4, hiển thị đúng.
