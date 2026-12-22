@@ -4,6 +4,7 @@ import { sfx } from "../game/sfx.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
 import { IconCrown } from "../ui/Icons.js";
+import { Face, Lineup } from "../ui/masks.js";
 import "./results.css";
 
 const t = vi.results;
@@ -40,6 +41,9 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
   return (
     <main className={`results ${decided ? `tc-${winner}` : "is-draw"}`}>
       <header className="results-head">
+        {decided && (
+          <Lineup players={snap.players} who={snap.players.filter((p) => p.teamId === winner).sort(byScore)} />
+        )}
         <h1 className="display">{mine === "win" ? t.youWin : mine === "lose" ? t.youLose : t.draw}</h1>
         {decided && <p>{t.wins(vi.lobby.teams[winner]!)}</p>}
         <div className="results-score display" aria-label={`${snap.scores.red} – ${snap.scores.blue}`}>
@@ -67,12 +71,17 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
                 .map((p) => (
                   <tr key={p.playerId} className={p.playerId === meId ? "me" : ""}>
                     <th scope="row">
-                      <span>{p.nickname}</span>
-                      {p.playerId === mvp?.playerId && p.vitals.kills > 0 && (
-                        <em>
-                          <IconCrown size={14} /> {t.mvp}
-                        </em>
-                      )}
+                      <div className="who">
+                        <Face players={snap.players} p={p} />
+                        <div>
+                          <span>{p.nickname}</span>
+                          {p.playerId === mvp?.playerId && p.vitals.kills > 0 && (
+                            <em>
+                              <IconCrown size={14} /> {t.mvp}
+                            </em>
+                          )}
+                        </div>
+                      </div>
                     </th>
                     <td className="display">{p.vitals.kills}</td>
                     <td>{p.vitals.deaths}</td>

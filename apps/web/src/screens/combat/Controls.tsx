@@ -1,15 +1,18 @@
-import { WEAPONS, type Loadout, type PublicPlayer, type WeaponId } from "@shot-me/shared";
+import { GEAR, WEAPONS, type Loadout, type PublicPlayer, type WeaponId } from "@shot-me/shared";
 import type { CSSProperties, PointerEvent } from "react";
 import { carried, type Arsenal } from "../../game/arsenal.js";
 import { vi } from "../../i18n/vi.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 import { weaponPicture } from "../../ui/format.js";
 import { IconAim, IconBullet, IconMedkit, IconReload } from "../../ui/Icons.js";
+import { Face } from "../../ui/masks.js";
 
 const t = vi.combat;
+const MAX_VEST = GEAR["vest-heavy"].vest!;
 
 interface Props {
   me: PublicPlayer;
+  players: readonly PublicPlayer[];
   maxHp: number;
   loadout: Loadout | null;
   arsenal: Arsenal;
@@ -86,6 +89,7 @@ export function Controls(p: Props) {
       <div className="ctl-strip">
         <div className="vitals">
           <div className="vitals-row">
+            <Face players={p.players} p={me} />
             <span className="lives big" role="img" aria-label={t.lives(Math.max(0, lives))}>
               {Array.from({ length: Math.max(lives, 0) }, (_, i) => (
                 <i key={i} className="on" />
@@ -95,6 +99,8 @@ export function Controls(p: Props) {
             <b className="display">{hp}</b>
           </div>
           <div className="bar hp" role="meter" aria-valuenow={hp} aria-valuemax={p.maxHp} aria-label={t.hp}>
+            {/* What was just lost stays white for a moment. */}
+            <i className="lost" style={{ width: `${(hp / p.maxHp) * 100}%` }} />
             <i style={{ width: `${(hp / p.maxHp) * 100}%` }} />
           </div>
           {vest > 0 && (
@@ -102,10 +108,10 @@ export function Controls(p: Props) {
               className="bar vest"
               role="meter"
               aria-valuenow={vest}
-              aria-valuemax={100}
+              aria-valuemax={MAX_VEST}
               aria-label={t.vest}
             >
-              <i style={{ width: `${vest}%` }} />
+              <i style={{ width: `${(vest / MAX_VEST) * 100}%` }} />
             </div>
           )}
         </div>

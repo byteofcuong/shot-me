@@ -37,16 +37,29 @@
 }
 
 .mission {
+  position: relative;
+  isolation: isolate;
   padding: 46px var(--pad) 48px;
   background: var(--plate);
   color: #fff;
   clip-path: polygon(0 30px, 100% 0, 100% calc(100% - 30px), 0 100%);
+}
+.mission-who {
+  position: absolute;
+  z-index: -1;
+  right: -26px;
+  top: 0;
+  width: 210px;
+  -webkit-mask-image: linear-gradient(#000 60%, transparent 96%);
+  mask-image: linear-gradient(#000 60%, transparent 96%);
 }
 .mission h2 {
   margin: 2px 0 10px;
   font-size: min(15vw, 66px);
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
+  max-width: calc(100% - 120px);
+  min-height: 1.6em;
 }
 .mission-verb {
   display: flex;

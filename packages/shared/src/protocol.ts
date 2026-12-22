@@ -360,6 +360,11 @@ export interface ClientToServerEvents {
   Reload: (msg: Reload, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
   BuyItem: (msg: BuyItem, ack: (res: Ack) => void) => void;
   UseMedkit: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
+  /**
+   * Carries nothing and is ignored. Sent just after a lone shot: when the packet of the shot is lost, TCP notices only
+   * once a later one arrives, and would otherwise sit still for 200 ms or more (ADR 0010).
+   */
+  Nudge: () => void;
 }
 
 export interface ServerToClientEvents {

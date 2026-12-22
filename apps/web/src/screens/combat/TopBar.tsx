@@ -5,6 +5,7 @@ import { vi } from "../../i18n/vi.js";
 import type { Game } from "../../net/useGame.js";
 import { mmss, weaponPicture } from "../../ui/format.js";
 import { IconExit, IconSkull } from "../../ui/Icons.js";
+import { Face } from "../../ui/masks.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 
 const t = vi.combat;
@@ -33,7 +34,7 @@ function Clock({ game }: { game: Game }) {
   return <b className={`display ${hurry ? "hurry" : ""}`}>{live ? mmss(left) : "0:00"}</b>;
 }
 
-/** Score, clock, and every player's remaining lives. */
+/** Score, clock, and every player's mask with the lives they have left; a mask goes cold with its player. */
 export function TopBar({ game, meId }: { game: Game; meId: string }) {
   const snap = game.snapshot!;
   const side = (team: TeamId) => {
@@ -53,7 +54,7 @@ export function TopBar({ game, meId }: { game: Game; meId: string }) {
                 className={`${p.vitals.lives <= 0 ? "out" : p.status === "dead" ? "down" : ""} ${p.playerId === meId ? "me" : ""}`}
                 aria-label={`${p.nickname}: ${t.lives(Math.max(0, p.vitals.lives))}`}
               >
-                <span>{p.nickname}</span>
+                <Face players={snap.players} p={p} />
                 <span className="lives">
                   {Array.from({ length: snap.settings.livesPerRound }, (_, i) => (
                     <i key={i} className={i < p.vitals.lives ? "on" : ""} />
@@ -92,15 +93,25 @@ export interface FeedItem {
   headshot: boolean;
 }
 
-export function KillFeed({ items, meId }: { items: readonly FeedItem[]; meId: string }) {
+export function KillFeed({
+  items,
+  players,
+  meId,
+}: {
+  items: readonly FeedItem[];
+  players: readonly PublicPlayer[];
+  meId: string;
+}) {
   return (
     <ul className="kill-feed" aria-live="polite">
       {items.map((f) => (
         <li key={f.id} className={f.killer?.playerId === meId || f.victim?.playerId === meId ? "mine" : ""}>
+          {f.killer && <Face players={players} p={f.killer} />}
           <b className={`tc-${f.killer?.teamId ?? "red"}`}>{f.killer?.nickname ?? "?"}</b>
-          <img src={weaponPicture(f.weaponId)} alt={vi.weapons[f.weaponId]!.name} />
+          <img className="gun" src={weaponPicture(f.weaponId)} alt={vi.weapons[f.weaponId]!.name} />
           {f.headshot && <IconSkull size={15} />}
           <b className={`tc-${f.victim?.teamId ?? "blue"}`}>{f.victim?.nickname ?? "?"}</b>
+          {f.victim && <Face players={players} p={f.victim} />}
         </li>
       ))}
     </ul>

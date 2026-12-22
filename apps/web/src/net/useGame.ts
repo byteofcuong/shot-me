@@ -63,6 +63,8 @@ export interface Game {
 }
 
 const ACK_TIMEOUT_MS = 8000;
+/** A lone shot is followed by a Nudge after this long, unless another shot goes out first. */
+const NUDGE_MS = 20;
 
 export function useGame(): Game {
   const socketRef = useRef<ClientSocket | null>(null);
@@ -72,6 +74,7 @@ export function useGame(): Game {
   const [loadout, setLoadout] = useState<Loadout | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const sessionRef = useRef(session);
+  const nudge = useRef(0);
   const listeners = useRef(new Map<CombatEventName, Set<(data: never) => void>>());
 
   const remember = useCallback((s: RoomJoined | null) => {
@@ -208,7 +211,11 @@ export function useGame(): Game {
       scanTag: (subjectId, tagId) => simple("TagScanned", { subjectId, tagId }),
       returnToLobby: () => simple("ReturnToLobby", {}),
       on,
-      fire: (claim) => ammoCall("ShotClaim", claim),
+      fire: (claim) => {
+        clearTimeout(nudge.current);
+        nudge.current = window.setTimeout(() => socketRef.current?.volatile.emit("Nudge"), NUDGE_MS);
+        return ammoCall("ShotClaim", claim);
+      },
       reload: (weaponId) => ammoCall("Reload", { weaponId }),
       buyItem: (itemId) => simple("BuyItem", { itemId }),
       useMedkit: () => simple("UseMedkit", {}),

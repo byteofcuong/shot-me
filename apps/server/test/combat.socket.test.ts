@@ -134,7 +134,7 @@ describe("combat over sockets", () => {
     });
     expect(((await rejected) as ShotRejected).reason).toBe("no-target");
 
-    // Two head shots kill B: 96 damage, then the rest. Both phones hear Hit and Kill, then a snapshot.
+    // Two head shots kill B. Both phones hear Hit and Kill, then a snapshot.
     const hitB = new Promise<Hit>((resolve) => b.on("Hit", (h) => h.hp === 0 && resolve(h)));
     const killA = next(a, "Kill");
     const scored = new Promise<RoomSnapshot>((resolve) => {

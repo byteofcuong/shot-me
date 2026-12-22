@@ -37,7 +37,7 @@ export default defineConfig({
       // Never reload under a player mid-match: the app asks, and only outside a match (ui/UpdateBanner).
       registerType: "prompt",
       injectRegister: false,
-      includeAssets: ["icons/favicon-32.png", "icons/apple-touch-icon.png", "icons/icon.svg"],
+      includeAssets: ["icons/favicon-48.png", "icons/apple-touch-icon.png"],
       manifest: {
         id: "/",
         name: "Shot Me",

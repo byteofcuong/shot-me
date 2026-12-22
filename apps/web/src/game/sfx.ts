@@ -1,4 +1,4 @@
-import type { WeaponId } from "@shot-me/shared";
+import { WEAPONS, type WeaponId } from "@shot-me/shared";
 import { SHOT_RECIPES, renderShot, renderYardEcho } from "./synth.js";
 
 /**
@@ -172,9 +172,11 @@ export const sfx = {
     src.buffer = shotBuffer(c, w);
     src.playbackRate.value = 0.96 + Math.random() * 0.08; // no two shots sound identical
     const g = c.createGain();
-    g.gain.value = w === "smg" ? 0.6 : w === "rifle" || w === "pistol" ? 0.75 : 1;
+    // Fast guns stack up: each round is a little quieter and rings less.
+    const { fireRateMs } = WEAPONS[w];
+    g.gain.value = fireRateMs < 95 ? 0.6 : fireRateMs < 200 ? 0.75 : 1;
     src.connect(g);
-    route(g, w === "sniper" ? 0.5 : w === "smg" ? 0.16 : 0.3);
+    route(g, WEAPONS[w].zoom >= 2 ? 0.5 : fireRateMs < 95 ? 0.16 : 0.3);
     src.start();
     CYCLE[w]?.();
   },

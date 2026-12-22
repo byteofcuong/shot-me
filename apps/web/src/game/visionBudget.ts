@@ -5,6 +5,8 @@
 export const VISION_FPS = {
   /** Live, someone seen in the last moment: the 15 FPS target from CLAUDE.md. */
   aiming: 15,
+  /** Aiming down the sights or firing: a shot is judged by the newest look, so it should be a fresh one. */
+  engaged: 22,
   /** Live, nobody in view for a while: enough to pick a person up again within ~100 ms. */
   scanning: 10,
   /** Countdown: the preview only. */
@@ -33,12 +35,16 @@ export interface VisionBudgetInput {
   detectMs: number | null;
   /** The AI runs in its own thread (vision/worker). */
   threaded?: boolean;
+  /** Sights up, or a shot in the last moment. */
+  engaged?: boolean;
 }
 
 export function visionFps(i: VisionBudgetInput): number {
   if (!i.live) return VISION_FPS.waiting;
   if (i.dead) return VISION_FPS.dead;
   let fps: number = i.sincePersonMs < PERSON_MEMORY_MS ? VISION_FPS.aiming : VISION_FPS.scanning;
+  // Only off the main thread: there it costs heat, not smoothness.
+  if (i.engaged && i.threaded && fps === VISION_FPS.aiming) fps = VISION_FPS.engaged;
   if (i.batterySaver) fps = Math.min(fps, VISION_FPS.scanning);
   // A phone that cannot keep up (slow chip, or throttling once it is hot): fewer frames instead of a laggy HUD.
   if (i.detectMs !== null && i.detectMs > 0) {

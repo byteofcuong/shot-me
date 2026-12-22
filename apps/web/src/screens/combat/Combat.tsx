@@ -13,6 +13,7 @@ import { compassPoint } from "../../sensors/heading.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 import { enterGameFullscreen, exitGameFullscreen } from "../../ui/fullscreen.js";
 import { IconShield, IconWarn } from "../../ui/Icons.js";
+import { maskOf, portrait } from "../../ui/masks.js";
 import { Announcer, type Announcement } from "./Announcer.js";
 import { Controls } from "./Controls.js";
 import { CombatEngine, NO_AIM, type Aim } from "./engine.js";
@@ -27,15 +28,21 @@ const t = vi.combat;
 const DEBUG = new URLSearchParams(location.search).has("debug");
 const GEO_SEND_MS = 1000;
 const TEAM_COLOR = { red: 0xff3b3b, blue: 0x17b4ff } as const;
-const LOW_HP = 30;
+const LOW_HP = MAX_HP * 0.3;
+/** Guns with a sight that magnifies nothing: aiming hides the crosshair, the sight's own dot takes over. */
+const IRON_SIGHTS: readonly WeaponId[] = ["pistol", "machine-pistol", "magnum", "shotgun"];
 
 type Phase = "arm" | "starting" | "ready" | "error";
 interface Marker {
   id: number;
-  damage: number;
+  shotId: string;
+  /** Null while the phone cannot tell yet. */
+  damage: number | null;
   head: boolean;
   kill: boolean;
   armor: boolean;
+  /** Shown at the trigger, then refused by the server. */
+  void?: boolean;
 }
 
 /** Adds an item with a fresh id and removes it after `ms`. */
@@ -50,7 +57,12 @@ function useFleeting<T extends { id: number }>(ms: number, keep: number) {
     },
     [ms, keep],
   );
-  return [items, add] as const;
+  const patch = useCallback(
+    (match: (item: T) => boolean, change: Partial<T>) =>
+      setItems((list) => (list.some(match) ? list.map((x) => (match(x) ? { ...x, ...change } : x)) : list)),
+    [],
+  );
+  return [items, add, patch] as const;
 }
 
 /**
@@ -91,7 +103,9 @@ export function Combat({ game }: { game: Game }) {
   const [geo, setGeo] = useState<GeoStatus>({ accuracyM: null, headingDeg: null, gpsError: false });
   const [battery, setBattery] = useState<BatteryStatus | null>(null);
   const [debugText, setDebugText] = useState("");
-  const [markers, addMarker] = useFleeting<Marker>(800, 4);
+  const [markers, addMarker, patchMarker] = useFleeting<Marker>(800, 4);
+  /** Shots already shown as hits, waiting for the server. */
+  const predicted = useRef(new Set<string>());
   const [notes, addNote] = useFleeting<{ id: number; text: string }>(1200, 1);
   const [cards, announce] = useFleeting<Announcement>(2300, 1);
   const [feed, addFeed] = useFleeting<FeedItem>(5000, 4);
@@ -102,6 +116,13 @@ export function Combat({ game }: { game: Game }) {
   const serverNow = useCallback(() => Date.now() + now$.current.game.clockOffset, []);
   const playerById = (id: string): PublicPlayer | undefined =>
     now$.current.snap.players.find((p) => p.playerId === id);
+
+  const landed = useCallback((head: boolean) => {
+    const c = fxCanvas.current!;
+    fx.current?.impact(c.clientWidth / 2, c.clientHeight / 2, head);
+    sfx.hit(head);
+    buzz(20);
+  }, []);
 
   // ---- engine ----------------------------------------------------------------------------------------------------
 
@@ -118,6 +139,24 @@ export function Combat({ game }: { game: Game }) {
       },
       {
         serverNow,
+        prey: ({ tagId, playerId }) => {
+          const { players } = now$.current.snap;
+          const mine = players.find((p) => p.playerId === meId)?.teamId;
+          const now = serverNow();
+          return players
+            .filter((p) => p.teamId !== mine && p.status === "alive" && (p.vitals.protectedUntil ?? 0) <= now)
+            .filter((p) => (tagId !== null ? p.tagId === tagId : playerId === null || p.playerId === playerId))
+            .map((p) => ({ helmet: p.vitals.helmet }));
+        },
+        onPredict: ({ shotId, zone, damage }) => {
+          const head = zone === "head";
+          predicted.current.add(shotId);
+          addMarker({ shotId, damage, head, kill: false, armor: false });
+          landed(head);
+        },
+        onRetract: (shotId) => {
+          if (predicted.current.delete(shotId)) patchMarker((m) => m.shotId === shotId, { void: true });
+        },
         fire: (claim) => now$.current.game.fire(claim),
         reload: (w) => now$.current.game.reload(w),
         onArsenal: setArsenal,
@@ -137,7 +176,7 @@ export function Combat({ game }: { game: Game }) {
       engineRef.current = null;
       exitGameFullscreen();
     };
-  }, [serverNow, addNote]);
+  }, [serverNow, addNote, addMarker, patchMarker, landed, meId]);
 
   // Declared before the loadout effect: `adopt` needs to know whether the round is running.
   useEffect(() => {
@@ -232,13 +271,16 @@ export function Combat({ game }: { game: Game }) {
         const head = hit.hitZone === "head";
         if (hit.shooterId === meId) {
           const armor = hit.absorbed > 0;
-          addMarker({ damage: hit.damage, head, kill: hit.hp === 0, armor });
-          const c = centre();
-          fx.current?.impact(c.x, c.y, head);
-          sfx.hit(head);
+          const now = { damage: hit.damage, head, kill: hit.hp === 0, armor };
+          engineRef.current?.learn(hit.shotId, hit.targetId);
+          // Usually it was already shown at the trigger: only correct what the phone could not know.
+          if (predicted.current.delete(hit.shotId)) patchMarker((m) => m.shotId === hit.shotId, now);
+          else {
+            addMarker({ shotId: hit.shotId, ...now });
+            landed(head);
+          }
           if (armor) sfx.armor();
           if (hit.vestBroken) addNote({ text: t.vestBroken });
-          buzz(20);
         }
         if (hit.targetId === meId) {
           setHurt((n) => n + 1);
@@ -271,6 +313,7 @@ export function Combat({ game }: { game: Game }) {
             ],
             reward: kill.reward,
             level: Math.min(kill.multiKill, 4),
+            victim: victim ? portrait(maskOf(now$.current.snap.players, victim), victim.teamId) : null,
           });
           window.setTimeout(() => sfx.kill(kill.headshot, kill.multiKill), 90);
           buzz([30, 40, 80]);
@@ -284,13 +327,15 @@ export function Combat({ game }: { game: Game }) {
         sfx.respawn();
         buzz(40);
       }),
-      game.on("ShotRejected", ({ reason }) => {
+      game.on("ShotRejected", ({ shotId, reason }) => {
         lastReject.current = reason;
+        if (reason === "friendly" || reason === "protected") engineRef.current?.learn(shotId, null);
+        if (predicted.current.delete(shotId)) patchMarker((m) => m.shotId === shotId, { void: true });
         addNote({ text: t.rejected[reason] ?? reason });
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [game, meId, addMarker, addNote, addFeed, announce]);
+  }, [game, meId, addMarker, patchMarker, landed, addNote, addFeed, announce]);
 
   // Round changes: the go signal, and the result.
   const { state, round } = snap;
@@ -350,7 +395,7 @@ export function Combat({ game }: { game: Game }) {
       <div
         ref={crosshair}
         className={`crosshair ${playing ? "" : "off"} ${aim.locked ? "locked" : ""} ${aimAlly ? "ally" : ""} ${
-          scoped || (ads && ["rifle", "smg"].includes(weapon)) ? "hollow" : ""
+          scoped || (ads && !IRON_SIGHTS.includes(weapon)) ? "hollow" : ""
         }`}
         aria-hidden
       >
@@ -362,7 +407,7 @@ export function Combat({ game }: { game: Game }) {
       </div>
       <div className="cb-centre" aria-hidden>
         {markers.map((m) => (
-          <div key={m.id} className={`hit-marker ${m.head ? "head" : ""} ${m.kill ? "kill" : ""}`}>
+          <div key={m.id} className={`hit-marker ${m.head ? "head" : ""} ${m.kill ? "kill" : ""} ${m.void ? "void" : ""}`}>
             <svg viewBox="0 0 60 60">
               <path d="M10 10l13 13M50 10L37 23M10 50l13-13M50 50L37 37" />
             </svg>
@@ -402,7 +447,7 @@ export function Combat({ game }: { game: Game }) {
             )}
             {!aiReady && phase === "ready" && <span className="tag off">{vi.scan.aiLoading}</span>}
           </div>
-          <KillFeed items={feed} meId={meId} />
+          <KillFeed items={feed} players={snap.players} meId={meId} />
         </>
       )}
 
@@ -416,6 +461,7 @@ export function Combat({ game }: { game: Game }) {
       {phase === "ready" && live && (
         <Controls
           me={me}
+          players={snap.players}
           maxHp={MAX_HP}
           loadout={game.loadout}
           arsenal={arsenal}
@@ -456,7 +502,8 @@ export function Combat({ game }: { game: Game }) {
       {(phase === "arm" || phase === "error" || (phase === "starting" && !shopping)) && (
         <div className="arm">
           <div className="arm-body">
-            <h1 className="display molten">{t.armTitle}</h1>
+            <img className="arm-who" src={portrait(maskOf(snap.players, me), me.teamId)} alt="" />
+            <h1 className="display">{t.armTitle(vi.masks[maskOf(snap.players, me)])}</h1>
             <p>{t.armHint}</p>
             <ul>
               <li>

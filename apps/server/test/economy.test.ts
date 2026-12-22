@@ -108,7 +108,7 @@ describe("medkit", () => {
     expect(useMedkit(patch(live, "p1", { medkits: 1 }), "p1")).toEqual({ ok: false, error: "no-effect" });
     const healed = ok(useMedkit(patch(live, "p1", { medkits: 1, hp: 20 }), "p1"));
     expect(player(healed, "p1")).toMatchObject({ hp: 20 + MEDKIT_HEAL, medkits: 0 });
-    expect(player(ok(useMedkit(patch(live, "p1", { medkits: 1, hp: 90 }), "p1")), "p1").hp).toBe(MAX_HP);
+    expect(player(ok(useMedkit(patch(live, "p1", { medkits: 1, hp: MAX_HP - 10 }), "p1")), "p1").hp).toBe(MAX_HP);
     expect(useMedkit(patch(live, "p1", { medkits: 1, status: "dead" }), "p1")).toEqual({ ok: false, error: "not-alive" });
   });
 });

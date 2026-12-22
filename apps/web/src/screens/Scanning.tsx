@@ -4,7 +4,7 @@ import { CameraStartError, requestCamera } from "../camera/camera.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
 import { IconCheck, IconExit, IconScan, IconShield, IconWarn } from "../ui/Icons.js";
-import { initials } from "../ui/initials.js";
+import { Face, maskOf, portrait } from "../ui/masks.js";
 import { loadVision } from "../vision/runtime.js";
 import { ScannerView } from "./ScannerView.js";
 import { TagScannerView } from "./TagScannerView.js";
@@ -13,14 +13,6 @@ import "./scan.css";
 const t = vi.scan;
 const tt = vi.tags;
 type AiState = "loading" | "ready" | "failed";
-
-function Avatar({ p }: { p: PublicPlayer }) {
-  return (
-    <span className={`avatar tc-${p.teamId}`} aria-hidden>
-      {initials(p.nickname)}
-    </span>
-  );
-}
 
 /**
  * `scanning` stage: everyone gets an AppearanceProfile made by another player's rear camera (fusion), or has the
@@ -105,6 +97,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
 
       {subject && (
         <section className={`mission tc-${subject.teamId}`} aria-label={t.mission}>
+          <img className="mission-who" src={portrait(maskOf(snap.players, subject), subject.teamId)} alt="" />
           <span className="mission-verb">
             {subject.status === "profiled" ? (
               <>
@@ -164,7 +157,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
             const done = p.status === "profiled";
             return (
               <li key={p.playerId} className={`tc-${p.teamId} ${p.connected ? "" : "is-off"}`}>
-                <Avatar p={p} />
+                <Face players={snap.players} p={p} />
                 <span className="roster-name">
                   {p.nickname}
                   {isMe && <em>{vi.lobby.you}</em>}

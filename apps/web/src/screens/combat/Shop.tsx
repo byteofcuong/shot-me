@@ -6,6 +6,7 @@ import {
   WEAPONS,
   isGear,
   priceOf,
+  sustainedRateMs,
   type Loadout,
   type PublicPlayer,
   type ShopItemId,
@@ -26,8 +27,8 @@ const t = vi.shop;
 function gunStats(w: WeaponId): Record<keyof typeof t.stats, number> {
   const s = WEAPONS[w];
   return {
-    damage: s.damage / 95,
-    rate: Math.min(1, 70 / s.fireRateMs + 0.06),
+    damage: Math.sqrt(s.damage / 155),
+    rate: Math.min(1, Math.sqrt(75 / sustainedRateMs(s))),
     range: s.maxRangeM / 45,
     control: 1 - Math.min(0.9, s.recoil / 6.6),
   };

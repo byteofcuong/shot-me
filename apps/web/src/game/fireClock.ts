@@ -1,3 +1,5 @@
+import type { Weapon } from "@shot-me/shared";
+
 /** A tap this short before the gun is ready still counts: thumbs are not metronomes. */
 const TAP_BUFFER_MS = 250;
 /** After a longer hang than this the missed rounds are dropped instead of fired in one lump. */
@@ -15,20 +17,23 @@ export class FireClock {
   private tapAt: number | null = null;
   /** Rounds follow each other in one hold, so the next one is due exactly one interval after the last. */
   private streak = false;
+  /** Rounds of a burst still to come: they leave even when the thumb is off again. */
+  private rest: { gun: string; rounds: number } | null = null;
 
   press(now: number): void {
     this.held = true;
     this.tapAt = now;
-    this.streak = false;
+    if (!this.rest) this.streak = false;
   }
 
   release(): void {
     this.held = false;
-    this.streak = false;
+    if (!this.rest) this.streak = false;
   }
 
   /** The hold is over: the gun is empty, reloading, or its owner is down. */
   stop(): void {
+    this.rest = null;
     this.release();
     this.tapAt = null;
   }
@@ -40,15 +45,18 @@ export class FireClock {
   }
 
   /** The moment the next round leaves, or null when none is due by `now`. Call until null. */
-  next(gun: string, intervalMs: number, auto: boolean, now: number): number | null {
+  next(gun: string, intervalMs: number, auto: boolean, now: number, burst?: Weapon["burst"]): number | null {
+    if (this.rest && this.rest.gun !== gun) this.rest = null; // another gun was drawn in the middle of a burst
     if (this.tapAt !== null && now - this.tapAt > TAP_BUFFER_MS) this.tapAt = null;
-    if (this.tapAt === null && !(auto && this.held)) return null;
+    if (!this.rest && this.tapAt === null && !(auto && this.held)) return null;
     const ready = this.ready.get(gun) ?? -Infinity;
     if (now < ready) return null;
     const at = this.streak && now - ready < CATCH_UP_MS ? ready : now;
-    this.ready.set(gun, at + intervalMs);
-    this.tapAt = null;
-    this.streak = auto && this.held;
+    if (!this.rest) this.tapAt = null;
+    const left = burst ? (this.rest?.rounds ?? burst.rounds) - 1 : 0;
+    this.rest = left > 0 ? { gun, rounds: left } : null;
+    this.ready.set(gun, at + (burst && left === 0 ? burst.pauseMs : intervalMs));
+    this.streak = left > 0 || (auto && this.held);
     return at;
   }
 }

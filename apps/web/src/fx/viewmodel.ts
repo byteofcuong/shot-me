@@ -32,15 +32,30 @@ interface Handling {
   climb: number;
   /** Case size, 0 = none flies out with the shot. */
   shell: number;
+  /** What moves after a shot. */
+  action: "slide" | "bolt" | "pump" | "bolt-action" | "cylinder";
+  /** How it is loaded; default: a magazine. */
+  loads?: "shells" | "cylinder";
+  /** Size of the muzzle flash. */
+  flash: number;
+  /** Held in front of the chest with both hands on one grip. */
+  handgun?: boolean;
 }
 
 const HANDLING: Record<WeaponId, Handling> = {
-  pistol: { hip: [0.04, -0.1, 0.42], push: 1.5, climb: 13, shell: 0.6 },
-  magnum: { hip: [0.04, -0.105, 0.42], push: 2.8, climb: 27, shell: 0 },
-  smg: { hip: [0.044, -0.115, 0.4], push: 1.3, climb: 4, shell: 0.6 },
-  shotgun: { hip: [0.048, -0.12, 0.4], push: 3.6, climb: 15, shell: 0 },
-  rifle: { hip: [0.048, -0.122, 0.4], push: 1.8, climb: 5.5, shell: 1 },
-  sniper: { hip: [0.048, -0.125, 0.4], push: 4, climb: 16, shell: 0 },
+  pistol: { hip: [0.04, -0.1, 0.42], push: 1.5, climb: 13, shell: 0.6, action: "slide", flash: 0.2, handgun: true },
+  "machine-pistol": { hip: [0.04, -0.1, 0.42], push: 1.1, climb: 7, shell: 0.6, action: "slide", flash: 0.12, handgun: true },
+  magnum: { hip: [0.04, -0.105, 0.42], push: 2.8, climb: 27, shell: 0, action: "cylinder", loads: "cylinder", flash: 0.3, handgun: true },
+  smg: { hip: [0.044, -0.115, 0.4], push: 1.3, climb: 4, shell: 0.6, action: "bolt", flash: 0.1 },
+  pdw: { hip: [0.046, -0.125, 0.4], push: 1.2, climb: 3.6, shell: 0.6, action: "bolt", flash: 0.1 },
+  shotgun: { hip: [0.048, -0.12, 0.4], push: 3.6, climb: 15, shell: 0, action: "pump", loads: "shells", flash: 0.3 },
+  "auto-shotgun": { hip: [0.052, -0.13, 0.41], push: 2.8, climb: 10, shell: 1.5, action: "bolt", flash: 0.28 },
+  "burst-rifle": { hip: [0.048, -0.126, 0.4], push: 1.5, climb: 4.5, shell: 1, action: "bolt", flash: 0.18 },
+  rifle: { hip: [0.048, -0.122, 0.4], push: 1.8, climb: 5.5, shell: 1, action: "bolt", flash: 0.2 },
+  "heavy-rifle": { hip: [0.05, -0.124, 0.4], push: 2.5, climb: 8, shell: 1.2, action: "bolt", flash: 0.25 },
+  lmg: { hip: [0.056, -0.145, 0.42], push: 1.7, climb: 4.5, shell: 1, action: "bolt", flash: 0.24 },
+  marksman: { hip: [0.048, -0.125, 0.4], push: 2.7, climb: 9.5, shell: 1.2, action: "bolt", flash: 0.2 },
+  sniper: { hip: [0.048, -0.125, 0.4], push: 4, climb: 16, shell: 0, action: "bolt-action", flash: 0.2 },
 };
 
 const DRAW_MS = 380;
@@ -82,6 +97,10 @@ export class Viewmodel {
   private readonly puffs: THREE.Sprite[] = [];
   private readonly particles: Particle[] = [];
   private readonly disposeLight: () => void;
+  /** Set when the canvas may have a new size: asking every frame would force the page to lay itself out again. */
+  private resized = true;
+  private size = { w: 0, h: 0 };
+  private readonly watchSize = new ResizeObserver(() => (this.resized = true));
 
   private weapon: WeaponId | null = null;
   private showcase: WeaponId | null = null;
@@ -106,6 +125,7 @@ export class Viewmodel {
   ) {
     this.renderer = gunRenderer(canvas);
     this.setRatio(1.5);
+    this.watchSize.observe(canvas);
     this.disposeLight = lightScene(this.renderer, this.scene);
     this.scene.add(this.rig, this.flashLight);
 
@@ -141,6 +161,7 @@ export class Viewmodel {
   }
 
   dispose(): void {
+    this.watchSize.disconnect();
     for (const g of this.guns.values()) g.root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.disposeLight();
     this.renderer.dispose();
@@ -200,7 +221,7 @@ export class Viewmodel {
     if (!this.weapon) return null;
     const g = this.gun(this.weapon);
     const p = g.root.localToWorld(g.muzzle.clone()).project(this.camera);
-    return { x: ((p.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - p.y) / 2) * this.canvas.clientHeight };
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h };
   }
 
   private ejectCase(scale: number): void {
@@ -238,9 +259,11 @@ export class Viewmodel {
   }
 
   private resize(): void {
+    if (!this.resized) return;
+    this.resized = false;
     const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
-    const size = this.renderer.getSize(new THREE.Vector2());
-    if (w === 0 || h === 0 || (size.x === w && size.y === h)) return;
+    if (w === 0 || h === 0) return;
+    this.size = { w, h };
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -322,7 +345,7 @@ export class Viewmodel {
     const draw = 1 - smooth(clamp01((now - this.drawAt) / DRAW_MS));
 
     const root = g.root;
-    const eyeDist = id === "pistol" || id === "magnum" ? 0.6 : 0.3;
+    const eyeDist = h.handgun ? 0.6 : 0.3;
     const x = h.hip[0] * (1 - ads) + bx - this.sway.x * 0.02 * idle;
     const y = h.hip[1] * (1 - ads) - g.sightV * ads + by + this.sway.y * 0.016 * idle - draw * 0.22;
     const z = -h.hip[2] * (1 - ads) - (eyeDist - g.sightU) * ads;
@@ -344,13 +367,14 @@ export class Viewmodel {
     if (flashing) {
       const at = root.localToWorld(g.muzzle.clone());
       this.flash.position.copy(at);
-      this.flash.scale.setScalar((id === "smg" ? 0.1 : id === "shotgun" || id === "magnum" ? 0.3 : 0.2) * (0.8 + Math.random() * 0.4));
+      this.flash.scale.setScalar(h.flash * (0.8 + Math.random() * 0.4));
       this.flashLight.position.copy(at);
     }
   }
 
   /** What the action does after a shot: slide, bolt, pump, revolver cylinder. */
   private poseParts(id: WeaponId, g: GunModel, now: number, reload: number | null): void {
+    const boltAction = HANDLING[id].action === "bolt-action";
     const since = now - this.shotAt;
     const home = (o: THREE.Object3D) => o.position.copy(o.userData.home as THREE.Vector3);
     for (const p of [g.slide, g.bolt, g.pump, g.mag, g.cylinder, g.leftHand, g.rightHand]) {
@@ -360,7 +384,7 @@ export class Viewmodel {
     }
     if (g.mag) g.mag.visible = true;
     if (g.slide) g.slide.position.z += bump(since, 0, 22, 34, 95) * 0.036;
-    if (g.bolt && id !== "sniper") g.bolt.position.z += bump(since, 0, 18, 28, 70) * 0.03;
+    if (g.bolt && !boltAction) g.bolt.position.z += bump(since, 0, 18, 28, 70) * 0.03;
     if (reload !== null) return;
     if (g.pump) {
       const rack = bump(since, 260, 420, 470, 640) * 0.095;
@@ -368,7 +392,7 @@ export class Viewmodel {
       g.leftHand.position.z += rack;
       g.root.rotation.z += bump(since, 230, 380, 520, 680) * -0.12;
     }
-    if (g.bolt && id === "sniper") {
+    if (g.bolt && boltAction) {
       const work = bump(since, 330, 480, 900, 1080);
       g.bolt.position.z += bump(since, 460, 620, 740, 920) * 0.075;
       g.bolt.position.y += work * 0.006;
@@ -379,16 +403,17 @@ export class Viewmodel {
   }
 
   private poseReload(id: WeaponId, g: GunModel, p: number): void {
+    const { handgun, loads, action } = HANDLING[id];
     const root = g.root;
     const tilt = bump(p, 0, 0.14, 0.84, 1);
-    root.rotation.z += tilt * (id === "pistol" || id === "magnum" ? 0.55 : 0.42);
+    root.rotation.z += tilt * (handgun ? 0.55 : 0.42);
     root.rotation.x += tilt * 0.22;
     root.position.x -= tilt * 0.035;
     root.position.y += tilt * 0.05;
 
-    if (id === "shotgun") {
+    if (loads === "shells") {
       // Shells go in one by one.
-      const n = WEAPONS.shotgun.magazine;
+      const n = WEAPONS[id].magazine;
       const q = clamp01((p - 0.14) / 0.68) * n;
       const beat = Math.sin((q % 1) * Math.PI) * (p > 0.14 && p < 0.82 ? 1 : 0);
       g.leftHand.position.add(new THREE.Vector3(-0.012, -0.03 - 0.05 * (1 - beat), 0.2 + 0.05 * (1 - beat)).multiplyScalar(tilt));
@@ -416,12 +441,12 @@ export class Viewmodel {
       g.mag.visible = out < 0.97;
     }
     const reach = bump(p, 0.06, 0.2, 0.62, 0.78);
-    const magHome = id === "pistol" ? new THREE.Vector3(0.012, -0.05, 0) : new THREE.Vector3(0.008, -0.1, 0.16);
+    const magHome = handgun ? new THREE.Vector3(0.012, -0.05, 0) : new THREE.Vector3(0.008, -0.1, 0.16);
     g.leftHand.position.addScaledVector(magHome, reach);
     g.leftHand.position.y -= out * 0.2;
     const rack = bump(p, 0.78, 0.84, 0.86, 0.92);
     if (g.slide) g.slide.position.z += rack * 0.036;
-    if (g.bolt) g.bolt.position.z += rack * (id === "sniper" ? 0.075 : 0.045);
+    if (g.bolt) g.bolt.position.z += rack * (action === "bolt-action" ? 0.075 : 0.045);
     root.rotation.x -= bump(p, 0.6, 0.65, 0.66, 0.74) * 0.09; // the slap that seats the magazine
   }
 

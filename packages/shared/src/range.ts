@@ -1,4 +1,5 @@
-import type { Weapon } from "./constants.js";
+import { HELMET_HEAD_MULTIPLIER, ZONE_MULTIPLIER, type Weapon } from "./constants.js";
+import type { HitZone } from "./types.js";
 
 export interface BoxExtent {
   y: number;
@@ -30,4 +31,13 @@ export function damageFactor(
   const span = weapon.maxRangeM - weapon.falloffStartM;
   const k = span <= 0 ? 1 : Math.min(1, (distanceM - weapon.falloffStartM) / span);
   return 1 - k * (1 - weapon.minDamageFactor);
+}
+
+/**
+ * Damage of one bullet before a vest takes its share (I24). Shared, so the phone can show the number at the trigger and
+ * the server still decides it.
+ */
+export function bulletDamage(weapon: Weapon, zone: HitZone, helmet: boolean, distanceM: number | null): number {
+  const zoneFactor = zone === "head" && helmet ? HELMET_HEAD_MULTIPLIER : ZONE_MULTIPLIER[zone];
+  return Math.max(1, Math.round(weapon.damage * zoneFactor * damageFactor(weapon, distanceM)));
 }

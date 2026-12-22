@@ -40,6 +40,28 @@ describe("FireClock", () => {
     expect(c.next("g", 300, false, 620)).toBeNull(); // that tap is too old by now
   });
 
+  it("a burst gun fires its three rounds even after a quick tap, then pauses", () => {
+    const spec = { rounds: 3, pauseMs: 260 };
+    const c = new FireClock();
+    const out: number[] = [];
+    const run = (from: number, to: number) => {
+      for (let now = from; now <= to; now += 16)
+        for (let at = c.next("b", 65, true, now, spec); at !== null; at = c.next("b", 65, true, now, spec)) out.push(at);
+    };
+    c.press(0);
+    c.next("b", 65, true, 0, spec);
+    c.release();
+    run(16, 800);
+    expect(out).toEqual([65, 130]);
+    out.length = 0;
+    c.press(1000);
+    run(1000, 1500); // held: the next burst follows by itself
+    expect(out.map((t) => t - 1000)).toEqual([0, 65, 130, 390, 455]);
+    expect(c.next("other", 100, true, 1500)).toBe(1500); // another gun does not finish the burst
+    c.release();
+    expect(c.next("b", 65, true, 3000, spec)).toBeNull();
+  });
+
   it("drops the rounds of a long hang instead of firing them in one lump", () => {
     const c = new FireClock();
     c.press(0);

@@ -1,6 +1,7 @@
 import {
   WEAPONS,
   packEmbedding,
+  visualRangeM,
   type AmmoState,
   type HitZone,
   type Loadout,
@@ -27,6 +28,7 @@ import {
 } from "../../game/arsenal.js";
 import { buzz } from "../../game/feedback.js";
 import { sfx } from "../../game/sfx.js";
+import { predictHit, type Prey } from "../../game/predict.js";
 import { FrameMeter, visionFps } from "../../game/visionBudget.js";
 import type { ActionError, AmmoResult } from "../../net/useGame.js";
 import { batterySaver, watchBattery, type BatteryStatus } from "../../sensors/battery.js";
@@ -47,12 +49,25 @@ const OVERSCAN = 1.12;
 const AIM_TOLERANCE = { bullet: 0.004, pellets: 0.008 };
 /** From this far into the scope the gun is out of view and the scope picture takes over. */
 const SCOPE_AT = 0.92;
-/** A shot is judged once a look taken after it is in; a phone that takes longer than this gets a guess. */
+/**
+ * A look this fresh judges a shot on the spot: people are carried on to the moment of the trigger, exactly as the
+ * crosshair showed them.
+ */
+const FRESH_LOOK_MS = 200;
+/** Passing this close to somebody (frame heights) is worth waiting for the next look before it counts as a miss. */
+const NEAR_MISS = 0.03;
+/** With no fresh look a shot waits for the next one; a phone that takes longer than this gets a guess. */
 const LOOK_WAIT_MS = 600;
 /** The guess needs a look that is not older than this. */
 const STALE_LOOK_MS = 350;
 /** After a shot the next look comes sooner, but never closer than this. */
 const HURRY_MS = 35;
+/** Looks come faster for this long after a shot. */
+const ENGAGED_MS = 1500;
+/** People this close to the crosshair are learned in advance, so a shot at them need not wait. */
+const LEARN_MARGIN = 0.08;
+/** What the server last said about a person in view holds this long. */
+const VERDICT_MS = 4000;
 /** Gun picture sharpness, stepped down when the phone cannot keep up. */
 const GUN_RATIOS = [1.5, 1.1, 0.8];
 const SLOW_FRAME_MS = 25;
@@ -89,7 +104,20 @@ export interface EngineRules {
   tagLabel(tagId: number): string | null;
 }
 
+/** A hit the phone is sure enough about to show before the server has confirmed it. */
+export interface Prediction {
+  shotId: string;
+  zone: HitZone;
+  /** Null when it depends on a helmet nobody knows about yet. */
+  damage: number | null;
+}
+
 export interface EngineHost {
+  /** Living enemies that can be hit now; with a tag or a known player, only that one. */
+  prey(who: { tagId: number | null; playerId: string | null }): Prey[];
+  onPredict(p: Prediction): void;
+  /** A predicted hit did not count after all. */
+  onRetract(shotId: string): void;
   serverNow(): number;
   fire(claim: ShotClaimInput): Promise<AmmoResult>;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
@@ -120,6 +148,7 @@ export class CombatEngine {
   private kit: VisionKit | null = null;
   private reader: TagReader | null = null;
   private tags: Tag[] = [];
+  private tagsAt = -Infinity;
   private raf = 0;
   private lastFrame = 0;
   private stopped = false;
@@ -131,6 +160,7 @@ export class CombatEngine {
   private lookWaiters: { at: number; done: () => void }[] = [];
   private lastVision = 0;
   private lastPersonAt = -Infinity;
+  private lastShotAt = -Infinity;
   private shown: Aim = NO_AIM;
   private scoped = false;
 
@@ -142,6 +172,9 @@ export class CombatEngine {
   private outbox: Promise<unknown> = Promise.resolve();
   private readonly inFlight: Partial<Record<WeaponId, number>> = {};
   private busyUntil = 0;
+  /** Which person in view each recent shot went to, and what the server made of them. */
+  private readonly aimedAt = new Map<string, number>();
+  private readonly verdicts = new Map<number, { playerId: string | null; at: number }>();
 
   /** Size of the view: reading it from the page on every frame would force a layout each time. */
   private size = { w: 0, h: 0 };
@@ -283,7 +316,7 @@ export class CombatEngine {
     const w = this.weapon;
     const spec = WEAPONS[w];
     while (this.canShoot(now)) {
-      const at = this.clock.next(w, spec.fireRateMs, spec.auto, now);
+      const at = this.clock.next(w, spec.fireRateMs, spec.auto, now, spec.burst);
       if (at === null || !this.pull(at)) return;
     }
   }
@@ -411,6 +444,7 @@ export class CombatEngine {
       batterySaver: batterySaver(this.battery),
       detectMs: this.meter.ms,
       threaded: kit.threaded,
+      engaged: this.aim.aiming || now - this.lastShotAt < ENGAGED_MS,
     });
     if (now - this.lastVision < (this.hurry ? HURRY_MS : 1000 / target - 2)) return;
     this.lastVision = now;
@@ -432,7 +466,10 @@ export class CombatEngine {
       if (this.reader) {
         // Tags are read off the main thread; the HUD uses the latest finished read.
         this.reader.read(video).then(
-          (tags) => (this.tags = tags),
+          (tags) => {
+            this.tags = tags;
+            this.tagsAt = look.at;
+          },
           () => (this.tags = []),
         );
       } else await this.remember(kit, look.persons);
@@ -445,7 +482,7 @@ export class CombatEngine {
 
   /** Learns what the person near the crosshair looks like before the trigger is pulled. */
   private async remember(kit: VisionKit, persons: readonly Person[]): Promise<void> {
-    const person = persons[findNear(persons, this.point(this.aim.kick))];
+    const person = persons[findNear(persons, this.point(this.aim.kick), LEARN_MARGIN)];
     if (person?.trackId === undefined || !this.memory.wants(person.trackId, performance.now())) return;
     const v = await kit.embed(person);
     if (v) this.memory.add(person.trackId, v, performance.now());
@@ -526,11 +563,14 @@ export class CombatEngine {
     if (after.reloadEndsAt === null) this.put(after);
     else this.beginReload(after);
 
+    this.lastShotAt = at;
     this.inFlight[w] = (this.inFlight[w] ?? 0) + 1;
     const geoPose = this.sensors.pose(t);
-    void this.inOrder(this.target(w, point, at), (target) =>
-      this.host.fire({ shotId: newShotId(), weaponId: w, t, ...target, geoPose }),
+    const shotId = newShotId();
+    void this.inOrder(this.target(shotId, w, point, at), (target) =>
+      this.host.fire({ shotId, weaponId: w, t, ...target, geoPose }),
     ).then((res) => {
+      if (!res.ok) this.host.onRetract(shotId);
       this.inFlight[w] = Math.max(0, (this.inFlight[w] ?? 1) - 1);
       const local = this.arsenal[w];
       if (res.ok) {
@@ -544,39 +584,88 @@ export class CombatEngine {
 
   /**
    * Who was where the bullet went, at the moment it was fired: zone + appearance (never the picture), or their tag
-   * number in apriltag mode.
+   * number in apriltag mode. A hit is shown at once (`predict`); the server has the last word.
    */
-  private async target(w: WeaponId, point: Point, at: number): Promise<ShotTarget> {
+  private async target(shotId: string, w: WeaponId, point: Point, at: number): Promise<ShotTarget> {
     const none: ShotTarget = { targetEmbedding: null, bbox: null, hitZone: null, tagId: null };
     const { kit, reader, timeline } = this;
     if (!kit) return none;
     try {
-      const reading = reader && withDeadline(reader.read(this.el.video), TAG_WAIT_MS, this.tags);
-      await this.lookAfter(at);
-      if (!timeline.last || at - timeline.last.at > STALE_LOOK_MS) return none;
-      const persons = timeline.at(at).filter((p) => p.solid);
-      if (reading) {
-        const picked = pickTag(await reading, persons, point);
-        return picked ? { ...none, hitZone: picked.hitZone, tagId: picked.tag.id } : none;
+      const tolerance = w === "shotgun" || w === "auto-shotgun" ? AIM_TOLERANCE.pellets : AIM_TOLERANCE.bullet;
+      if (reader) {
+        const fresh = at - this.tagsAt < FRESH_LOOK_MS && at - (timeline.last?.at ?? -Infinity) < FRESH_LOOK_MS;
+        let picked = fresh ? pickTag(this.tags, this.solidAt(at), point) : null;
+        if (!picked) {
+          const reading = withDeadline(reader.read(this.el.video), TAG_WAIT_MS, this.tags);
+          await this.lookAfter(at);
+          if (!timeline.last || at - timeline.last.at > STALE_LOOK_MS) return none;
+          picked = pickTag(await reading, this.solidAt(at), point);
+        }
+        if (!picked) return none;
+        this.predict(shotId, w, picked.hitZone, null, { tagId: picked.tag.id, playerId: null });
+        return { ...none, hitZone: picked.hitZone, tagId: picked.tag.id };
       }
-      const tolerance = w === "shotgun" ? AIM_TOLERANCE.pellets : AIM_TOLERANCE.bullet;
-      const p = persons[findAimed(persons, point, tolerance)];
-      if (!p) return none;
+
+      const age = timeline.last ? at - timeline.last.at : Infinity;
+      let persons = this.solidAt(at);
+      let p = age < FRESH_LOOK_MS ? persons[findAimed(persons, point, tolerance)] : undefined;
+      if (!p) {
+        // Clearly past everybody: nothing to wait for, and nothing that would hold up the shots behind this one.
+        if (age < FRESH_LOOK_MS && findAimed(persons, point, NEAR_MISS) < 0) return none;
+        await this.lookAfter(at);
+        if (!timeline.last || at - timeline.last.at > STALE_LOOK_MS) return none;
+        persons = this.solidAt(at);
+        p = persons[findAimed(persons, point, tolerance)];
+      }
+      const hitZone = p && hitZoneAt(p, point, tolerance);
+      if (!p || !hitZone) return none;
+      const bbox = { x: unit(p.bbox.x), y: unit(p.bbox.y), w: unit(p.bbox.w), h: unit(p.bbox.h) };
+      const known = p.trackId === undefined ? undefined : this.verdicts.get(p.trackId);
+      const playerId = known && at - known.at < VERDICT_MS ? known.playerId : undefined;
+      if (p.trackId !== undefined) {
+        if (this.aimedAt.size > 40) this.aimedAt.delete(this.aimedAt.keys().next().value!);
+        this.aimedAt.set(shotId, p.trackId);
+      }
+      // Null: the server refused the last shot at this person (a teammate, or nobody it knows).
+      if (playerId !== null) this.predict(shotId, w, hitZone, visualRangeM(bbox), { tagId: null, playerId: playerId ?? null });
+
       // The worker still holds the newest frame: describe them as they are on that one.
-      const newest = timeline.last.persons.find((q) => q.trackId === p.trackId) ?? p;
+      const newest = timeline.last?.persons.find((q) => q.trackId === p.trackId) ?? p;
       const vector =
         this.memory.get(p.trackId, performance.now()) ?? (await withDeadline(kit.embed(newest), EMBED_WAIT_MS, null));
-      if (!vector) return none;
-      return {
-        targetEmbedding: packEmbedding(vector),
-        bbox: { x: unit(p.bbox.x), y: unit(p.bbox.y), w: unit(p.bbox.w), h: unit(p.bbox.h) },
-        hitZone: hitZoneAt(p, point, tolerance),
-        tagId: null,
-      };
+      if (!vector) {
+        this.host.onRetract(shotId);
+        return none;
+      }
+      return { targetEmbedding: packEmbedding(vector), bbox, hitZone, tagId: null };
     } catch (e) {
       console.error("shot vision failed", e);
+      this.host.onRetract(shotId);
       return none;
     }
+  }
+
+  private solidAt(at: number): Person[] {
+    return this.timeline.at(at).filter((p) => p.solid);
+  }
+
+  /** The server's answer to a shot: the next one at the same person can be predicted better. */
+  learn(shotId: string, playerId: string | null): void {
+    const trackId = this.aimedAt.get(shotId);
+    if (trackId === undefined) return;
+    this.aimedAt.delete(shotId);
+    this.verdicts.set(trackId, { playerId, at: performance.now() });
+  }
+
+  private predict(
+    shotId: string,
+    w: WeaponId,
+    zone: HitZone,
+    distanceM: number | null,
+    who: { tagId: number | null; playerId: string | null },
+  ): void {
+    const hit = predictHit(WEAPONS[w], zone, distanceM, this.host.prey(who));
+    if (hit) this.host.onPredict({ shotId, zone, damage: hit.damage });
   }
 }
 

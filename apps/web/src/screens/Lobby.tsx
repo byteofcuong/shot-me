@@ -18,29 +18,34 @@ import {
   IconSwap,
   IconWifiOff,
 } from "../ui/Icons.js";
+import { MASKS, maskOf, portrait, type Mask } from "../ui/masks.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 import { SafetyGate } from "./SafetyGate.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
 
-function PlayerSlot({ p, me }: { p: PublicPlayer | undefined; me: string }) {
-  if (!p) return <li className="slot empty">{t.waitingSlot}</li>;
-  const isMe = p.playerId === me;
+/** One place in the line-up: cold and dark until its player is ready. */
+function PlayerSlot({ p, mask, team, me }: { p: PublicPlayer | undefined; mask: Mask; team: TeamId; me: string }) {
+  const isMe = p?.playerId === me;
+  const state = !p ? "is-empty" : !p.connected ? "is-off" : p.ready ? "is-ready" : "is-cold";
   return (
-    <li className={`slot ${p.ready ? "is-ready" : ""} ${p.connected ? "" : "is-off"} ${isMe ? "is-me" : ""}`}>
-      <span className="slot-body">
-        <span className="slot-name">
-          {p.nickname}
-          {p.isHost && (
-            <span className="crown" title={t.host}>
-              <IconCrown size={15} />
-            </span>
-          )}
-        </span>
-        <small>{!p.connected ? t.offline : isMe ? t.you : p.ready ? t.ready : t.notReady}</small>
+    <li className={`slot ${state} ${isMe ? "is-me" : ""}`}>
+      <img src={portrait(mask, team)} alt="" />
+      <span className="slot-name">
+        {p?.isHost && (
+          <span className="crown" title={t.host}>
+            <IconCrown size={14} />
+          </span>
+        )}
+        <span>{p?.nickname ?? t.waitingSlot}</span>
       </span>
-      {!p.connected ? <IconWifiOff size={18} /> : p.ready && <IconCheck size={20} />}
+      {p && (
+        <small>
+          {!p.connected ? <IconWifiOff size={14} /> : p.ready && <IconCheck size={14} />}
+          {!p.connected ? t.offline : p.ready ? t.ready : isMe ? t.you : t.notReady}
+        </small>
+      )}
     </li>
   );
 }
@@ -245,9 +250,11 @@ export function Lobby({
               </span>
             </header>
             <ul className="slots">
-              {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => (
-                <PlayerSlot key={team(id)[i]?.playerId ?? `empty-${i}`} p={team(id)[i]} me={meId} />
-              ))}
+              {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => {
+                const p = team(id)[i];
+                const mask = p ? maskOf(snap.players, p) : MASKS[i % MASKS.length]!;
+                return <PlayerSlot key={p?.playerId ?? `empty-${i}`} p={p} mask={mask} team={id} me={meId} />;
+              })}
             </ul>
           </div>
         ))}

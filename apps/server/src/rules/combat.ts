@@ -7,17 +7,16 @@ import {
   DEFAULT_FUSION_PARAMS,
   ECONOMY,
   FIRE_RATE_TOLERANCE,
-  HELMET_HEAD_MULTIPLIER,
   MULTI_KILL_WINDOW_MS,
   SHOT_BURST_MS,
   SHOT_MAX_SKEW_MS,
   WEAPONS,
   VEST_ABSORB,
   VISUAL_RANGE_SLACK,
-  ZONE_MULTIPLIER,
-  damageFactor,
+  bulletDamage,
   decideHit,
   geoLikelihood,
+  sustainedRateMs,
   visualRangeM,
   type AmmoState,
   type Embedding,
@@ -120,7 +119,7 @@ export function fireShot(
   // The round is spent.
   mag.ammo -= 1;
   mag.lastShotAt = claim.t;
-  mag.paidUntil = Math.max(mag.paidUntil, now) + weapon.fireRateMs;
+  mag.paidUntil = Math.max(mag.paidUntil, now) + sustainedRateMs(weapon);
   if (mag.ammo === 0) mag.reloadEndsAt = now + weapon.reloadMs;
   me.recentShots = [...me.recentShots.slice(-(RECENT_SHOTS - 1)), claim.shotId];
   const ammo = ammoState(me, claim.weaponId);
@@ -180,8 +179,7 @@ export function damageTo(
   zone: HitZone,
   distanceM: number | null,
 ): { damage: number; absorbed: number } {
-  const zoneFactor = zone === "head" && target.helmet ? HELMET_HEAD_MULTIPLIER : ZONE_MULTIPLIER[zone];
-  const damage = Math.max(1, Math.round(weapon.damage * zoneFactor * damageFactor(weapon, distanceM)));
+  const damage = bulletDamage(weapon, zone, target.helmet, distanceM);
   const absorbed = zone === "head" ? 0 : Math.min(target.vest, Math.round(damage * VEST_ABSORB));
   return { damage, absorbed };
 }

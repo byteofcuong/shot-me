@@ -22,10 +22,17 @@ export interface ShotRecipe {
 
 export const SHOT_RECIPES: Readonly<Record<WeaponId, ShotRecipe>> = {
   pistol: { seconds: 0.55, crack: 0.8, blast: 1, blastDecay: 0.045, bright: [7500, 900], thump: 0.8, thumpDecay: 0.05, pitch: [210, 70], tail: 0.1, tailDecay: 0.16, drive: 2.2 },
+  "machine-pistol": { seconds: 0.3, crack: 0.75, blast: 0.85, blastDecay: 0.022, bright: [6600, 1300], thump: 0.5, thumpDecay: 0.028, pitch: [260, 105], tail: 0.07, tailDecay: 0.1, drive: 2.1 },
   magnum: { seconds: 0.95, crack: 1, blast: 1.2, blastDecay: 0.085, bright: [6800, 420], thump: 1.3, thumpDecay: 0.12, pitch: [170, 42], tail: 0.22, tailDecay: 0.3, drive: 3.2 },
   smg: { seconds: 0.32, crack: 0.55, blast: 0.9, blastDecay: 0.026, bright: [5200, 1100], thump: 0.6, thumpDecay: 0.03, pitch: [240, 95], tail: 0.07, tailDecay: 0.09, drive: 2 },
+  pdw: { seconds: 0.34, crack: 0.4, blast: 0.95, blastDecay: 0.03, bright: [4300, 850], thump: 0.75, thumpDecay: 0.036, pitch: [215, 82], tail: 0.08, tailDecay: 0.11, drive: 2.3 },
   shotgun: { seconds: 1.1, crack: 0.5, blast: 1.5, blastDecay: 0.12, bright: [4800, 260], thump: 1.5, thumpDecay: 0.15, pitch: [130, 36], tail: 0.28, tailDecay: 0.34, drive: 3.6 },
+  "auto-shotgun": { seconds: 0.8, crack: 0.45, blast: 1.35, blastDecay: 0.085, bright: [4300, 300], thump: 1.35, thumpDecay: 0.11, pitch: [140, 42], tail: 0.2, tailDecay: 0.24, drive: 3.4 },
+  "burst-rifle": { seconds: 0.4, crack: 1.1, blast: 1, blastDecay: 0.03, bright: [9800, 900], thump: 0.75, thumpDecay: 0.042, pitch: [205, 70], tail: 0.12, tailDecay: 0.15, drive: 2.6 },
   rifle: { seconds: 0.5, crack: 1, blast: 1.1, blastDecay: 0.04, bright: [9000, 700], thump: 0.95, thumpDecay: 0.055, pitch: [185, 58], tail: 0.14, tailDecay: 0.17, drive: 2.8 },
+  "heavy-rifle": { seconds: 0.7, crack: 1.1, blast: 1.25, blastDecay: 0.058, bright: [8200, 480], thump: 1.3, thumpDecay: 0.085, pitch: [165, 46], tail: 0.19, tailDecay: 0.24, drive: 3.2 },
+  lmg: { seconds: 0.5, crack: 0.8, blast: 1.25, blastDecay: 0.045, bright: [7000, 560], thump: 1.2, thumpDecay: 0.065, pitch: [170, 50], tail: 0.16, tailDecay: 0.18, drive: 3.1 },
+  marksman: { seconds: 1.1, crack: 1.35, blast: 1.15, blastDecay: 0.07, bright: [10500, 420], thump: 1.15, thumpDecay: 0.1, pitch: [165, 44], tail: 0.26, tailDecay: 0.36, drive: 3 },
   sniper: { seconds: 1.6, crack: 1.4, blast: 1.3, blastDecay: 0.1, bright: [11000, 300], thump: 1.5, thumpDecay: 0.16, pitch: [150, 34], tail: 0.34, tailDecay: 0.55, drive: 3.4 },
 };
 

@@ -1,4 +1,4 @@
-import { BUY_SEC, MAX_HP, SHOT_BURST_MS, SPAWN_PROTECT_MS, WEAPONS, type GeoPose, type ShotClaim, type WeaponId } from "@shot-me/shared";
+import { BUY_SEC, MAX_HP, SHOT_BURST_MS, SPAWN_PROTECT_MS, VEST_ABSORB, WEAPONS, WEAPON_IDS, ZONE_MULTIPLIER, sustainedRateMs, type GeoPose, type ShotClaim, type WeaponId } from "@shot-me/shared";
 import { describe, expect, it } from "vitest";
 import { damageTo, fireShot, reload, type ShotContext } from "../src/rules/combat.js";
 import { fullMagazine } from "../src/rules/economy.js";
@@ -258,9 +258,9 @@ describe("damage (I24)", () => {
     expect(at(100)).toBe(Math.round(WEAPONS.shotgun.damage * WEAPONS.shotgun.minDamageFactor));
   });
 
-  it("a vest takes half of body damage until it breaks, and nothing of head damage", () => {
+  it("a vest takes its share of body damage until it breaks, and nothing of head damage", () => {
     const gun = { ...WEAPONS.rifle, damage: 26 };
-    expect(damageTo({ vest: 50, helmet: false }, gun, "torso", null)).toEqual({ damage: 26, absorbed: 13 });
+    expect(damageTo({ vest: 50, helmet: false }, gun, "torso", null)).toEqual({ damage: 26, absorbed: Math.round(26 * VEST_ABSORB) });
     expect(damageTo({ vest: 5, helmet: false }, gun, "torso", null)).toEqual({ damage: 26, absorbed: 5 });
     expect(damageTo({ vest: 50, helmet: false }, gun, "head", null)).toEqual({ damage: 52, absorbed: 0 });
     expect(damageTo({ vest: 50, helmet: true }, gun, "head", null)).toEqual({ damage: 34, absorbed: 0 });
@@ -268,17 +268,61 @@ describe("damage (I24)", () => {
 
   it("wears the vest down and reports when it breaks", () => {
     const { room: base, ctx } = liveRoom(2);
-    const room = patch(base, "p2", { vest: 10 });
-    const { damage } = WEAPONS.pistol;
-    const r = fireShot(room, "p1", shot(2), ctx, LIVE);
+    const room = arm(patch(base, "p2", { vest: 10 }), "p1", "rifle");
+    const { damage } = WEAPONS.rifle;
+    const r = fireShot(room, "p1", shot(2, { weaponId: "rifle" }), ctx, LIVE);
     expect(r.ok && r.combat[0]).toMatchObject({ data: { damage, absorbed: 10, vestBroken: true, hp: MAX_HP - damage + 10 } });
     expect(player(ok(r), "p2")).toMatchObject({ vest: 0, hp: MAX_HP - damage + 10 });
     expect(player(ok(r), "p1").damage).toBe(damage);
   });
 });
 
+describe("balance (ADR 0010)", () => {
+  /** Milliseconds from the first round to the one that empties 200 HP, nothing missing. */
+  const ttk = (id: WeaponId, zone: "head" | "torso") => {
+    const w = WEAPONS[id];
+    const rounds = Math.ceil(MAX_HP / Math.round(w.damage * ZONE_MULTIPLIER[zone]));
+    expect(rounds, `${id} needs a reload`).toBeLessThanOrEqual(w.magazine);
+    const size = w.burst?.rounds ?? rounds + 1;
+    const pauses = Math.floor((rounds - 1) / size);
+    return (rounds - 1 - pauses) * w.fireRateMs + pauses * (w.burst?.pauseMs ?? 0);
+  };
+
+  it("no gun kills an unprotected body faster than half a second, and none takes longer than two", () => {
+    for (const id of WEAPON_IDS) {
+      expect(ttk(id, "torso"), id).toBeGreaterThan(500);
+      expect(ttk(id, "torso"), id).toBeLessThan(2000);
+    }
+  });
+
+  it("only the sniper and the shotgun kill with one head shot, and a helmet stops all but the sniper", () => {
+    const one = (helmet: boolean) =>
+      WEAPON_IDS.filter((id) => damageTo({ vest: 0, helmet }, WEAPONS[id], "head", null).damage >= MAX_HP);
+    expect(one(false)).toEqual(["shotgun", "sniper"]);
+    expect(one(true)).toEqual(["sniper"]);
+  });
+
+  it("a burst gun cannot be fired like an automatic one (I17)", () => {
+    const { room: base, ctx } = liveRoom(2);
+    const w = WEAPONS["burst-rifle"];
+    let room = arm(base, "p1", "burst-rifle");
+    let accepted = 0;
+    const seconds = 20;
+    for (let now = LIVE; now < LIVE + seconds * 1000; now += w.fireRateMs) {
+      const gun = { ...player(room, "p1").magazines["burst-rifle"]!, ammo: 24, reloadEndsAt: null };
+      room = patch(room, "p1", { magazines: { "burst-rifle": gun } });
+      const r = fireShot(room, "p1", shot(null, { weaponId: "burst-rifle", t: now }), ctx, now);
+      if (r.ok) {
+        room = r.room;
+        accepted++;
+      }
+    }
+    expect(accepted).toBeLessThanOrEqual((seconds * 1000 + SHOT_BURST_MS) / sustainedRateMs(w) + 1);
+  });
+});
+
 describe("kills and lives", () => {
-  /** Sniper head shot = 190 damage: one-shot kill. */
+  /** A sniper head shot kills at once, helmet or not. */
   const headshot = (target: number, t = LIVE) => shot(target, { weaponId: "sniper", hitZone: "head", t });
   const withSnipers = (n: number, settings: Partial<Room["settings"]> = {}) => {
     const { room, ctx } = liveRoom(n, settings);
@@ -319,7 +363,8 @@ describe("kills and lives", () => {
 
   it("chains multi-kills inside the window, and pays assists", () => {
     const { room: base, ctx } = withSnipers(4);
-    let room = ok(fireShot(base, "p3", shot(4, { hitZone: "head" }), ctx, LIVE)); // p3 softens p4: 44
+    let room = arm(base, "p3", "shotgun");
+    room = ok(fireShot(room, "p3", shot(4, { weaponId: "shotgun" }), ctx, LIVE)); // p3 softens p4
     room = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
     const t = LIVE + 2000;
     const r = fireShot(room, "p1", headshot(4, t), ctx, t);

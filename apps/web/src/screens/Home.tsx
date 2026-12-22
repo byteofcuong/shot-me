@@ -7,6 +7,7 @@ import type { Game } from "../net/useGame.js";
 import { CodeInput } from "../ui/CodeInput.js";
 import { IconLab } from "../ui/Icons.js";
 import { InstallCard } from "../ui/InstallCard.js";
+import { Poster } from "../ui/Poster.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 
 const t = vi.home;
@@ -37,19 +38,16 @@ export function Home({ game, initialCode, onError }: { game: Game; initialCode: 
             <IconLab />
           </a>
         </div>
-        <h1 className="wordmark display molten">{vi.appName}</h1>
-        <div className="home-art" aria-hidden>
-          <img src="/art/squad.webp" alt="" width={720} height={900} />
-          <svg className="home-lock" viewBox="-50 -50 100 100">
-            <path d="M-46 -26V-46H-26M26 -46H46V-26M46 26V46H26M-26 46H-46V26" />
-            <path d="M0 -34V-16M0 16V34M-34 0H-16M16 0H34" />
-          </svg>
+        <h1 className="home-title">
+          <Poster />
+        </h1>
+        <div className="home-words">
+          <p className="home-slogan display">{vi.tagline}</p>
+          <p className="home-pitch">{t.pitch}</p>
         </div>
-        <p className="home-slogan display">{vi.tagline}</p>
       </header>
 
       <section className="home-form">
-        <p className="home-pitch">{t.pitch}</p>
         <label className="label" htmlFor="nick">
           {t.nickname}
         </label>
