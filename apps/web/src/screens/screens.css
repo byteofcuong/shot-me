@@ -182,12 +182,12 @@
   overflow: hidden;
 }
 .team-red {
-  background: var(--creases), linear-gradient(118deg, #8f1230 0 34%, #6f0d2e 34% 66%, #4d0a2c 66%);
+  background: var(--gloss), linear-gradient(118deg, #8f1230, #6f0d2e, #4d0a2c);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), 0 100%);
   padding-bottom: 20px;
 }
 .team-blue {
-  background: var(--creases), linear-gradient(118deg, #0d58a8 0 34%, #0b3f8c 34% 66%, #0a2a68 66%);
+  background: var(--gloss), linear-gradient(118deg, #0d58a8, #0b3f8c, #0a2a68);
   clip-path: polygon(0 22px, 100% 0, 100% 100%, 0 100%);
   margin-top: -16px;
   padding: 24px 8px 6px;

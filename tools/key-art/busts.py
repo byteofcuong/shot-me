@@ -13,7 +13,6 @@ from figure import load
 figures, out, width, samples, *kinds = sys.argv[sys.argv.index("--") + 1 :]
 out = pathlib.Path(out).resolve()
 RIM = {"red": ("#ff1f36", "#ff7a2a"), "blue": ("#1277ff", "#30d8ff")}
-CLOAK = {"red": "#4a0a14", "blue": "#0a1c4a"}
 # The helmets wear their team: warm for red, cold for blue.
 PAINT = {
     "red": {"tiger": "#ff4208", "buffalo": "#b00a1c", "falcon": "#ff9a08", "dragon": "#e8123f"},
@@ -22,12 +21,10 @@ PAINT = {
 FRAME = {"tiger": (1.63, 112), "buffalo": (1.71, 90), "falcon": (1.68, 95), "dragon": (1.735, 90)}  # where the camera looks, and its lens
 
 
-def dress(paint, cloak):
+def dress(paint):
     for m in bpy.data.materials:
         if m.name.startswith("paint"):
             S.recolour(m, paint)
-        if m.name.startswith("cloak"):
-            m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = S.rgb(cloak)
 
 
 for kind in [k for k in kinds if k != "icon"]:
@@ -35,12 +32,13 @@ for kind in [k for k in kinds if k != "icon"]:
         S.reset()
         s = 1 if team == "red" else -1
         load(figures, kind, turn=16 * s)
-        dress(PAINT[team][kind], CLOAK[team])
-        S.light((1.5 * s, -2.0, 2.9), (0, 0, 1.6), "#fff4e6", 230, 0.4)
-        S.light((-1.6 * s, -2.2, 1.2), (0, 0, 1.5), top, 22, 1.0)
-        S.light((1.6, 1.1, 1.9), (0, 0, 1.55), rim, 300, 0.4)
-        S.light((-1.6, 1.1, 1.9), (0, 0, 1.55), rim, 300, 0.4)
-        S.light((0, 1.5, 3.0), (0, 0, 1.6), top, 90, 0.8)
+        dress(PAINT[team][kind])
+        S.light((1.3 * s, -2.3, 2.7), (0, 0, 1.55), "#ffffff", 210, 1.0).visible_glossy = False
+        S.light((0.5 * s, -1.2, 3.1), (0, 0, 1.45), "#ffffff", 60, 0.35)
+        S.light((-1.9 * s, -1.5, 1.7), (0, 0, 1.5), top, 80, 1.0)
+        S.light((1.7, 1.1, 1.9), (0, 0, 1.55), rim, 330, 0.7)
+        S.light((-1.7, 1.1, 1.9), (0, 0, 1.55), rim, 330, 0.7)
+        S.light((0, 1.2, 3.0), (0, 0, 1.6), "#ffffff", 60, 1.0)
         look, lens = FRAME[kind]
         S.camera((0, -2.6, 1.5), (0, 0, look), lens)
         S.render(str(out / f"{kind}-{team}.png"), int(width), int(width), int(samples), world="#3a2f66", world_power=0.7)
@@ -49,7 +47,7 @@ if "icon" in kinds:
     # The app icon: the tiger, face on.
     S.reset()
     load(figures, "tiger")
-    dress("#ff4208", "#4a0a14")
+    dress("#ff4208")
     S.light((-1.3, -2.2, 2.7), (0, 0, 1.6), "#fff2e2", 130, 0.6)
     S.light((1.7, 0.9, 1.9), (0, 0, 1.6), "#ff2f9a", 380, 0.6)
     S.light((-1.7, 0.9, 1.9), (0, 0, 1.6), "#8a4bff", 380, 0.6)
@@ -59,5 +57,5 @@ if "icon" in kinds:
                 if not child.name.startswith("helmet"):
                     for part in (child, *child.children_recursive):
                         part.hide_render = True
-    S.camera((0, -2.6, 1.6), (0, 0, 1.625), 200)
+    S.camera((0, -2.6, 1.6), (0, 0, 1.655), 165)
     S.render(str(out / "icon.png"), 1024, 1024, 96, world="#4a3a7a", world_power=0.7)

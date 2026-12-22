@@ -41,72 +41,38 @@ def principled(name, color, rough=0.6, metal=0.0, glow=0.0, bump=None, coat=0.0)
     return m
 
 
-def armour(name, color, metal=0.6, rough=0.36, wear="#c9ccd6", worn=0.55, coat=0.0):
-    """Painted steel: bare metal on the edges, dirt and fine scratches everywhere else."""
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
+def mirror(name, dark="#07060d", tints=("#2a1cff", "#c81cff", "#ff5a3c", "#1ce0ff"), rough=0.06, start=0.4):
+    """Black mirror with a film on it that changes colour with the angle."""
+    m = principled(name, dark, rough, 1.0, coat=1.0)
     n, l = m.node_tree.nodes, m.node_tree.links
-    b = n["Principled BSDF"]
-    b.inputs["Metallic"].default_value, b.inputs["Coat Weight"].default_value, b.inputs["Coat Roughness"].default_value = metal, coat, 0.12
-    add = lambda k, **kw: _node(n, k, **kw)
-    geo, co = add("NewGeometry"), add("TexCoord")
-    big, fine, scr = add("TexNoise"), add("TexNoise"), add("TexNoise")
-    mp = add("Mapping")
-    big.inputs["Scale"].default_value, big.inputs["Detail"].default_value = 14, 6
-    fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 90, 4
-    scr.inputs["Scale"].default_value, scr.inputs["Detail"].default_value = 30, 3
-    mp.inputs["Scale"].default_value, mp.inputs["Rotation"].default_value = (9, 1, 0.5), (0.4, 0.5, 0.7)
-    l.new(co.outputs["Object"], mp.inputs["Vector"])
-    l.new(mp.outputs["Vector"], scr.inputs["Vector"])
-    for t in (big, fine):
-        l.new(co.outputs["Object"], t.inputs["Vector"])
-    # Edges stand out in "pointiness"; noise eats into them.
-    edge = add("ValToRGB")
-    edge.color_ramp.elements[0].position, edge.color_ramp.elements[1].position = 0.515, 0.565
-    l.new(geo.outputs["Pointiness"], edge.inputs[0])
-    chip = add("ValToRGB")
-    chip.color_ramp.elements[0].position, chip.color_ramp.elements[1].position = 0.42, 0.6
-    l.new(big.outputs["Fac"], chip.inputs[0])
-    mask = add("Math", operation="MULTIPLY")
-    l.new(edge.outputs[0], mask.inputs[0])
-    l.new(chip.outputs[0], mask.inputs[1])
-    amount = add("Math", operation="MULTIPLY")
-    amount.inputs[1].default_value = worn
-    l.new(mask.outputs[0], amount.inputs[0])
-    dirt = add("MixRGB", blend_type="MULTIPLY", name="Colour")
-    dirt.inputs[0].default_value = 0.55
-    dirt.inputs[1].default_value = rgb(color)
-    tone = add("ValToRGB")
-    tone.color_ramp.elements[0].position, tone.color_ramp.elements[1].position = 0.3, 0.62
-    tone.color_ramp.elements[0].color = (0.35, 0.35, 0.35, 1)
-    l.new(big.outputs["Fac"], tone.inputs[0])
-    l.new(tone.outputs[0], dirt.inputs[2])
-    mix = add("MixRGB")
-    mix.inputs[2].default_value = rgb(wear)
-    l.new(amount.outputs[0], mix.inputs[0])
-    l.new(dirt.outputs[0], mix.inputs[1])
-    l.new(mix.outputs[0], b.inputs["Base Color"])
-    r = add("MapRange")
-    r.inputs[3].default_value, r.inputs[4].default_value = rough - 0.1, rough + 0.18
-    l.new(scr.outputs["Fac"], r.inputs[0])
-    l.new(r.outputs[0], b.inputs["Roughness"])
-    bump = add("Bump")
-    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.12, 0.002
-    l.new(fine.outputs["Fac"], bump.inputs["Height"])
-    l.new(bump.outputs["Normal"], b.inputs["Normal"])
+    lw, ramp = n.new("ShaderNodeLayerWeight"), n.new("ShaderNodeValToRGB")
+    lw.inputs["Blend"].default_value = 0.4
+    cr = ramp.color_ramp
+    while len(cr.elements) < len(tints) + 1:
+        cr.elements.new(0.5)
+    for i, (e, c) in enumerate(zip(cr.elements, (dark, *tints))):
+        e.position, e.color = (start + (0.97 - start) * i / len(tints)), rgb(c)
+    l.new(lw.outputs["Facing"], ramp.inputs[0])
+    l.new(ramp.outputs[0], n["Principled BSDF"].inputs["Base Color"])
+    return m
+
+
+def candy(name, color):
+    """Metallic paint under a thick clear coat."""
+    return principled(name, color, 0.3, 0.75, coat=1.0)
+
+
+def nylon(name, color, rough=0.32, sheen=0.15):
+    """Down-jacket shell: a soft shine and small creases."""
+    m = principled(name, color, rough, bump=(18, 0.16, (1, 1, 2.2)), coat=0.7)
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Sheen Weight"].default_value, b.inputs["Coat Roughness"].default_value = sheen, 0.16
     return m
 
 
 def recolour(m, color):
-    """Gives an `armour` material another paint."""
-    m.node_tree.nodes["Colour"].inputs[1].default_value = rgb(color)
-
-
-def _node(nodes, kind, **kw):
-    n = nodes.new(f"ShaderNode{kind}")
-    for k, v in kw.items():
-        setattr(n, k, v)
-    return n
+    """Gives a painted material another colour."""
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = rgb(color)
 
 
 def light(loc, target, color, power, size=0.6):
@@ -162,15 +128,33 @@ def render(path, w, h, samples=64, world="#0b0716", world_power=0.25, view="AgX"
     s.world.use_nodes = True
     bg = s.world.node_tree.nodes["Background"]
     bg.inputs[0].default_value, bg.inputs[1].default_value = rgb(world), world_power
+    _bloom(s)
     s.render.filepath = path
     bpy.ops.render.render(write_still=True)
 
 
+def _bloom(s):
+    """A soft halo around whatever glows."""
+    s.use_nodes = True
+    t = s.node_tree
+    t.nodes.clear()
+    src, glare, out = (t.nodes.new(f"CompositorNode{k}") for k in ("RLayers", "Glare", "Composite"))
+    glare.glare_type, glare.quality = "BLOOM", "HIGH"
+    for k, v in (("Threshold", 1.3), ("Smoothness", 0.3), ("Strength", 0.55), ("Size", 0.45)):
+        glare.inputs[k].default_value = v
+    alpha = t.nodes.new("CompositorNodeSetAlpha")
+    alpha.mode = "REPLACE_ALPHA"
+    t.links.new(src.outputs["Image"], glare.inputs["Image"])
+    t.links.new(glare.outputs["Image"], alpha.inputs["Image"])
+    t.links.new(src.outputs["Alpha"], alpha.inputs["Alpha"])
+    t.links.new(alpha.outputs[0], out.inputs["Image"])
+
+
 # How warm each material reads through a thermal camera: (base, how much warmer where it faces us).
 WARMTH = {
-    "cloth": (0.5, 0.36), "paint": (0.22, 0.34), "shell": (0.3, 0.36), "silver": (0.12, 0.24), "sleek": (0.2, 0.3), "gold": (0.5, 0.2), "horn": (0.1, 0.18), "bone": (0.6, 0.2),
-    "ink": (0.12, 0.14), "glow": (1.0, 0.0), "trim": (0.95, 0.0), "cloak": (0.12, 0.2), "glove": (0.62, 0.36), "metal": (0.06, 0.16),
-    "polymer": (0.08, 0.14), "steel": (0.7, 0.3), "brass": (0.6, 0.2),
+    "down": (0.28, 0.42), "cloth": (0.5, 0.3), "paint": (0.36, 0.34), "black": (0.12, 0.2), "visor": (0.1, 0.16), "rubber": (0.14, 0.2), "chrome": (0.04, 0.16), "satin": (0.08, 0.2),
+    "ink": (0.12, 0.14), "glow": (1.0, 0.0), "trim": (0.95, 0.0), "glove": (0.62, 0.36), "metal": (0.06, 0.16), "polymer": (0.08, 0.14),
+    "steel": (0.7, 0.3), "brass": (0.6, 0.2),
 }
 RAMP = ((0.0, "#12062e"), (0.18, "#3b0f8a"), (0.38, "#a3169a"), (0.56, "#f2245c"), (0.72, "#ff7a1c"), (0.88, "#ffd42e"), (1.0, "#fffbe6"))
 

@@ -18,9 +18,9 @@ for word, squad, out in (("word", "squad", "poster"), ("wordheat", "heat", "post
     name = Image.open(src / f"{word}.png").convert("RGBA").crop((137, 130, 976, 592))
     name = name.resize((846, round(462 * 846 / 839)))
     page.alpha_composite(name.crop((0, 0, 846, 293)), (27, 6))
-    page.alpha_composite(name.crop((480, 293, 780, name.height)), (582, 299))  # "Me", clear of the horns
-    people = Image.open(src / f"{squad}.png").convert("RGBA").crop((80, 60, 1080, 1110))
-    h = round(W * 1050 / 1000)
+    page.alpha_composite(name.crop((466, 293, 780, name.height)), (568, 299))  # "Me", clear of the horns
+    people = Image.open(src / f"{squad}.png").convert("RGBA").crop((100, 60, 1040, 1104))
+    h = round(W * 1044 / 940)
     page.alpha_composite(people.resize((W, h)), (0, H - h))
     page.save(art / f"{out}.webp", quality=82, method=6)
 

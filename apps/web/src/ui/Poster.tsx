@@ -3,10 +3,10 @@ import { vi } from "../i18n/vi.js";
 
 /** Where the scope looks while nobody touches it, as fractions of the poster: falcon, dragon, buffalo, tiger. */
 const PATROL = [
-  [0.73, 0.53],
-  [0.24, 0.52],
-  [0.47, 0.36],
-  [0.49, 0.49],
+  [0.74, 0.5],
+  [0.27, 0.5],
+  [0.49, 0.31],
+  [0.5, 0.48],
 ] as const;
 const DWELL_MS = 2600;
 /** After a touch the scope stays where it was left for this long. */

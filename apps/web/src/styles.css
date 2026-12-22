@@ -4,8 +4,9 @@
    cold, then red, orange, yellow, white heat. Heat means "act here" or "this just happened"; the
    rest stays cold and dark. The red team is hot, the blue team is ice.
    Played outdoors in the sun, on a phone, while moving: solid plates, big type, strong contrast.
-   Everything is folded paper: colour never fades, it turns at a crease. Plates lean 12°, like the italic display face.
-   Players wear steel animal war masks (ui/masks.tsx). Pictures and palette come from tools/key-art.
+   Everything is polished, like the helmets and the liquid-metal name: colour flows and light slides over it. Plates lean 12°,
+   like the italic display face.
+   Players wear animal street helmets (ui/masks.tsx). Pictures and palette come from tools/key-art.
    ============================================================================================ */
 
 :root {
@@ -27,10 +28,11 @@
   --blue-deep: #0b4fb0;
   --go: #3dffa0;
 
-  /* Light from the upper left on a folded strip: two creases crossing each other. */
-  --creases: linear-gradient(68deg, transparent 0 61%, rgba(255, 255, 255, 0.14) 61%), linear-gradient(156deg, rgba(255, 255, 255, 0.16) 0 34%, transparent 34%);
+  /* A soft light from the upper left on something polished, and its bounce from below. */
+  --gloss: radial-gradient(75% 130% at 14% -30%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(60% 90% at 92% 125%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 70%);
   /* the bar of the thermal scale, cooling to the right */
-  --heat: var(--creases), linear-gradient(118deg, #ffe45c 0 27%, #ffcb1f 27% 52%, #ffa51a 52% 78%, #ff7f1f 78%);
+  --heat: var(--gloss), linear-gradient(118deg, #ffe45c, #ffcb1f, #ffa51a, #ff7f1f);
 
   --font-display: "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif;
   --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -103,12 +105,12 @@ ol {
 .tc-red {
   --tc: var(--red);
   --td: var(--red-deep);
-  --plate: var(--creases), linear-gradient(118deg, #ff6d38 0 26%, #ff443a 26% 54%, #e22a45 54% 80%, #bd1448 80%);
+  --plate: var(--gloss), linear-gradient(118deg, #ff6d38, #ff443a, #e22a45, #bd1448);
 }
 .tc-blue {
   --tc: var(--blue);
   --td: var(--blue-deep);
-  --plate: var(--creases), linear-gradient(118deg, #35c9ff 0 26%, #1a9ff8 26% 54%, #1c79e6 54% 80%, #1c55cc 80%);
+  --plate: var(--gloss), linear-gradient(118deg, #35c9ff, #1a9ff8, #1c79e6, #1c55cc);
 }
 
 /* ---- type ---------------------------------------------------------------------------------- */

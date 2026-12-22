@@ -592,7 +592,7 @@
 }
 .level-3 .kill-plate,
 .level-4 .kill-plate {
-  background: var(--creases), linear-gradient(118deg, #ff8a18 0 24%, #ff3b3b 24% 50%, #c4166f 50% 76%, #6d1aa6 76%);
+  background: var(--gloss), linear-gradient(118deg, #ff8a18, #ff3b3b, #c4166f, #6d1aa6);
   color: #fff;
 }
 .kill-line {
@@ -643,7 +643,7 @@
   right: 0;
   top: 28%;
   padding-block: 46px 50px;
-  background: var(--creases), linear-gradient(118deg, #3a0f62 0 30%, #2a0d4c 30% 66%, #1c0a36 66%);
+  background: var(--gloss), linear-gradient(118deg, #3a0f62, #2a0d4c, #1c0a36);
   color: #fff;
   text-align: center;
   clip-path: polygon(0 34px, 100% 0, 100% calc(100% - 34px), 0 100%);
@@ -708,10 +708,10 @@
   width: 104px;
   height: 104px;
   border: 5px solid rgba(13, 7, 22, 0.8);
-  /* a cut gem: hard facets around the middle */
+  /* polished metal: colours run around the middle */
   background:
     radial-gradient(circle, #ffd21a 0 33%, transparent 33.5%),
-    conic-gradient(from 22deg, #ff9a1a 0 12%, #ff7a1c 12% 26%, #ff5030 26% 40%, #f23a3a 40% 54%, #ff6a24 54% 67%, #ffa51a 67% 79%, #ffe45c 79% 91%, #ffc21f 91%);
+    conic-gradient(from 22deg, #ff9a1a, #ff7a1c, #ff5030, #f23a3a, #ff6a24, #ffa51a, #ffe45c, #ffc21f, #ff9a1a);
   box-shadow: 0 0 0 3px var(--hot);
   color: var(--ink);
 }
@@ -803,7 +803,7 @@
   width: 48px;
   height: 42px;
 }
-/* Eight folds of 25 health each. */
+/* Eight pieces of 25 health each. */
 .bar {
   position: relative;
   height: 18px;
@@ -1010,10 +1010,11 @@
 .shop-floor {
   position: absolute;
   inset: 0;
-  /* a folded sun behind the gun */
+  /* a liquid sun behind the gun */
   background:
+    linear-gradient(rgba(13, 7, 22, 0.72), rgba(13, 7, 22, 0) 15%),
     radial-gradient(ellipse 100% 34% at 50% 19%, transparent 62%, var(--ink) 100%),
-    conic-gradient(from 8deg at 50% 19%, #ffc21f 0 5%, #ff8a18 5% 12%, #ffa51a 12% 18%, #ff5a35 18% 25%, #e22a45 25% 32%, #c4166f 32% 40%, #8a1590 40% 47%, #a3169a 47% 54%, #c4166f 54% 62%, #ff443a 62% 69%, #ff7a1c 69% 76%, #ffa51a 76% 83%, #ff8a18 83% 90%, #ffe45c 90% 96%, #ffd21a 96%) 0 0 / 100% 54% no-repeat var(--ink);
+    conic-gradient(from 8deg at 50% 19%, #ffc21f, #ff8a18, #ffa51a, #ff5a35, #e22a45, #c4166f, #8a1590, #a3169a, #c4166f, #ff443a, #ff7a1c, #ffa51a, #ff8a18, #ffe45c, #ffd21a, #ffc21f) 0 0 / 100% 54% no-repeat var(--ink);
 }
 .shop {
   position: absolute;
@@ -1150,7 +1151,7 @@
   min-height: 72px;
   padding: 4px 3px 5px;
   border: 0;
-  background: var(--creases), linear-gradient(118deg, #7450bb 0 30%, #5f3fa3 30% 66%, #4c3189 66%);
+  background: var(--gloss), linear-gradient(118deg, #7450bb, #5f3fa3, #4c3189);
   color: #fff;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
@@ -1191,7 +1192,7 @@
 }
 .tile.is-owned,
 .tile.is-full {
-  background: var(--creases), linear-gradient(118deg, #1f8a5c 0 34%, #17704f 34% 66%, #105640 66%);
+  background: var(--gloss), linear-gradient(118deg, #1f8a5c, #17704f, #105640);
 }
 .tile.is-owned .tile-price,
 .tile.is-full .tile-price {
@@ -1266,6 +1267,7 @@
   animation: loom 0.5s var(--ease-out) both;
 }
 .arm-body h1 {
+  position: relative; /* over the picture, which is animated and so on its own layer */
   margin-top: calc(min(100vw, 46svh, 440px) * -0.22);
   font-size: min(16vw, 80px);
   letter-spacing: -0.03em;

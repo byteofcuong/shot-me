@@ -1,12 +1,14 @@
-"""Four war helmets shaped after animals. Front is -Y, up is +Z, metres, the wearer's head at the origin.
+"""Four full-face street helmets shaped after animals. Front is -Y, up is +Z, metres, the wearer's head at the origin.
 
-Each is a dark inner shell with layers of plates over it. `M` holds the materials: shell (black armour), silver, paint (the player's colour), glow.
+A smooth shell, a black mirror visor sunk into it, and a face drawn on the visor in light. `M` holds the materials: paint (the player's colour,
+on the shell), black (gloss parts), visor, glow (the face), rubber (seals and vents), chrome.
 """
 import os
 
 import bpy
+import numpy as np
 
-from sdf import Grid, blade, front, horn, hull, plate, side, smax, smin, solid
+from sdf import Grid, blade, front, horn, hull, other_side, plate, side, smax, smin, solid
 
 VOX = float(os.environ.get("VOX", 0.0012))  # a coarser grid for quick looks
 
@@ -17,205 +19,157 @@ def _root(name):
     return r
 
 
-def _eyes(root, g, base, M, slit, lift=0.001):
-    """A lit slit that sits deep between the plates."""
-    solid("eyes", plate(base, lift, 0.003, front(g, slit), 0.0005), g, M["glow"], root)
+def egg(g, c, r, p=2.0):
+    """A smooth rounded solid: 2 is an ellipsoid, higher is boxier."""
+    q = (np.abs((g.x - c[0]) / r[0]) ** p + np.abs((g.y - c[1]) / r[1]) ** p + np.abs((g.z - c[2]) / r[2]) ** p) ** (1 / p)
+    return ((q - 1) * min(r)).astype(np.float32)
 
 
-def _grow(d, by):
+def _skull(g, jaw=0.076, chin=-0.072):
+    return smin(egg(g, (0, 0.012, 0.024), (0.113, 0.134, 0.13), 2.3), egg(g, (0, -0.045, chin), (jaw, 0.082, 0.062), 2.4), 0.06)
+
+
+def _rounded(d, by):
+    """Rounds the corners of a flat shape by growing it."""
     return d - by
 
 
-def _vents(g, z0, step, n, x0, x1, h=0.0032, tilt=0.35):
-    """Slanted cuts, as one field to subtract."""
-    from sdf import poly
+def _shell(root, g, base, region, M, cuts=()):
+    """The shell with an opening for the visor, a rubber seal around it, and the visor itself."""
+    f = smax(base, -smax(region, -base - 0.02, 0), 0.004)
+    for c in cuts:
+        f = smax(f, -smax(c, -base - 0.0025, 0), 0.0012)
+    solid("shell", f, g, M["paint"], root, 40)
+    solid("seal", smax(base + 0.0015, np.abs(region + 0.0015) - 0.0028, 0.001), g, M["rubber"], root, 40)
+    solid("visor", smax(base + 0.0045, smax(region, g.y - 0.03, 0), 0.0), g, M["visor"], root, 60)
 
-    out = None
-    for i in range(n):
-        z = z0 - i * step
-        k = (x1 - x0) * tilt
-        d = poly(g.ax, g.z, [(x0, z - h), (x1, z - h + k), (x1, z + h + k), (x0, z + h)])
-        out = d if out is None else smin(out, d, 0)
-    return out
+
+def _lit(root, g, base, shapes, M, lift=-0.0045, mat="glow"):
+    """Shapes of light on a surface."""
+    d = None
+    for s in shapes:
+        e = front(g, s)
+        d = e if d is None else np.minimum(d, e)
+    solid("face", plate(base, lift, 0.0024, smax(d, g.y, 0), 0.0003), g, M[mat], root, 40)
+
+
+def _seam(g, d, w=0.0011):
+    return np.abs(d) - w
 
 
 def tiger(M):
     root = _root("tiger")
-    g = Grid((-0.135, -0.175, -0.165), (0.135, 0.15, 0.165), VOX)
-    skull = hull(g, [
-        (0.03, -0.055, 0.142), (0.05, 0.05, 0.15), (0.092, -0.02, 0.085), (0.1, 0.07, 0.08), (0.1, -0.035, 0.012), (0.098, 0.07, -0.05),
-        (0.082, -0.04, -0.07), (0.03, -0.108, 0.075), (0.022, -0.118, 0.0), (0.045, -0.095, -0.1), (0.05, -0.02, -0.125), (0.055, 0.13, 0.05), (0.05, 0.11, -0.08),
-    ], 0.012)
-    muzzle = hull(g, [(0.018, -0.09, 0.03), (0.0, -0.137, 0.004), (0.02, -0.15, -0.03), (0.036, -0.138, -0.055), (0.05, -0.095, -0.04), (0.03, -0.13, -0.075), (0.03, -0.09, -0.075)], 0.006)
-    base = smin(skull, muzzle, 0.012)
-    slit = [(0.022, 0.0), (0.025, 0.0095), (0.088, 0.0435), (0.096, 0.036), (0.056, 0.0105)]
-    eye = _grow(front(g, slit), 0.0045)
-    fore = g.y - 0.02
-    solid("shell", base, g, M["shell"], root)
-    _eyes(root, g, base, M, slit)
-
-    # Brow: heavy, pulled down to the nose. The stripes are cut right through it.
-    brow = front(g, [(-0.01, 0.006), (0.011, 0.004), (0.02, 0.022), (0.1, 0.064), (0.112, 0.075), (0.092, 0.11), (0.05, 0.16), (-0.01, 0.16)])
-    cuts = [
-        [(0.006, 0.175), (0.0165, 0.175), (0.011, 0.07), (0.0045, 0.052)],
-        [(0.031, 0.175), (0.045, 0.175), (0.031, 0.082), (0.0225, 0.062)],
-        [(0.062, 0.16), (0.08, 0.14), (0.052, 0.086), (0.041, 0.074)],
-        [(0.13, 0.112), (0.13, 0.096), (0.075, 0.075), (0.066, 0.071)],
-    ]
-    f = plate(base, 0.005, 0.011, smax(smax(brow, -eye, 0), fore, 0), 0.0025)
-    for c in cuts:
-        f = smax(f, -front(g, c), 0.001)
-    solid("brow", f, g, M["paint"], root)
-    # Cheeks: three claws reaching back from the muzzle.
-    for i, (a, b) in enumerate((((0.05, -0.002), (0.128, 0.03)), ((0.052, -0.034), (0.128, -0.012)), ((0.046, -0.068), (0.118, -0.058)))):
-        z0, z1 = a[1], b[1]
-        r = front(g, [(a[0], z0), (b[0], z1), (b[0] + 0.004, z1 - 0.014), (a[0] + 0.01, z0 - 0.028)])
-        solid("cheek", plate(base, 0.004 + i * 0.0015, 0.009, smax(smax(r, -eye, 0), g.y - 0.03, 0), 0.002), g, M["paint"] if i != 1 else M["silver"], root)
-    # Snout and jaw.
-    nose = front(g, [(-0.01, 0.0), (0.012, -0.002), (0.024, -0.02), (0.014, -0.034), (-0.01, -0.038)])
-    solid("nose", plate(base, 0.003, 0.008, smax(nose, g.y + 0.08, 0), 0.002), g, M["shell"], root)
-    lip = front(g, [(-0.01, -0.042), (0.014, -0.039), (0.03, -0.022), (0.05, -0.032), (0.047, -0.056), (0.03, -0.066), (-0.01, -0.058)])
-    solid("lip", plate(base, 0.003, 0.009, smax(lip, g.y + 0.06, 0), 0.0025), g, M["silver"], root)
-    jaw = hull(g, [(0.0, -0.132, -0.088), (0.02, -0.13, -0.09), (0.052, -0.08, -0.074), (0.082, -0.02, -0.052), (0.072, -0.01, -0.105), (0.035, -0.1, -0.135), (0.0, -0.112, -0.142), (0.03, -0.03, -0.14)], 0.004)
-    solid("jaw", smax(jaw, -_vents(g, -0.098, 0.012, 3, 0.03, 0.06), 0.0008), g, M["shell"], root)
-    chin = plate(jaw, 0.001, 0.006, smax(front(g, [(-0.01, -0.088), (0.012, -0.09), (0.02, -0.112), (0.012, -0.15), (-0.01, -0.15)]), g.y + 0.06, 0), 0.0015)
-    solid("chin", chin, g, M["paint"], root)
-    horn("fang", [(0.026, -0.146, -0.056), (0.028, -0.153, -0.078), (0.024, -0.146, -0.108)], 0.0085, 0.0008, M["bone"], root, 6, 14, 0.8)
-    horn("fang", [(0.036, -0.118, -0.086), (0.04, -0.128, -0.072), (0.039, -0.128, -0.05)], 0.006, 0.0008, M["bone"], root, 6, 14, 0.8)
-    # Ears: swept-back blades, not cute ones.
-    blade("ear", [(0, -0.03), (0.02, -0.036), (0.125, 0.012), (0.045, 0.03), (0, 0.026)], 0.011, M["shell"], root, (0.07, 0.012, 0.09), (0.118, 0.06, 0.225), (-0.1, -1, 0.35))
-    blade("ear-in", [(0.012, -0.018), (0.024, -0.021), (0.092, 0.01), (0.04, 0.017), (0.012, 0.014)], 0.006, M["paint"], root, (0.071, 0.0, 0.094), (0.118, 0.046, 0.225), (-0.1, -1, 0.35))
+    g = Grid((-0.135, -0.16, -0.155), (0.135, 0.165, 0.235), VOX)
+    base = smin(_skull(g), egg(g, (0, -0.092, -0.04), (0.052, 0.05, 0.036)), 0.045)
+    visor = _rounded(front(g, [(-0.02, 0.022), (0.006, 0.022), (0.05, 0.055), (0.13, 0.066), (0.13, 0.005), (0.075, -0.03), (0.052, -0.074), (-0.02, -0.08)]), 0.007)
+    _shell(root, g, base, visor, M, [_seam(g, smax(side(g, [(-0.2, -0.2), (-0.03, -0.2), (0.045, 0.0), (0.03, 0.045), (-0.2, 0.045)]), -visor - 0.02, 0))])
+    eyes = [(0.02, 0.0), (0.03, 0.012), (0.092, 0.044), (0.098, 0.03), (0.06, 0.004)]
+    snarl = [(-0.01, -0.027), (0.0, -0.027), (0.024, -0.038), (0.05, -0.04), (0.046, -0.045), (0.022, -0.0435), (0.0, -0.032), (-0.01, -0.032)]
+    fangs = [[(0.021, -0.042), (0.036, -0.043), (0.026, -0.08)], [(0.006, -0.082), (0.017, -0.081), (0.0125, -0.058)]]
+    slashes = [[(0.05, -0.012), (0.094, 0.008), (0.094, 0.002)], [(0.054, -0.023), (0.088, -0.01), (0.087, -0.0155)]]
+    _lit(root, g, base, [eyes, snarl, *fangs, *slashes], M)
+    # Stripes: colour let into the shell, flush with it.
+    st = None
+    for s in ([(-0.012, 0.2), (0.0125, 0.2), (0.0, 0.056)], [(0.022, 0.2), (0.05, 0.2), (0.024, 0.066)], [(0.06, 0.2), (0.09, 0.16), (0.054, 0.074)]):
+        d = smax(front(g, s), g.y - 0.05, 0)
+        st = d if st is None else np.minimum(st, d)
+    for z in (0.045, 0.0, -0.045):
+        d = smax(side(g, [(-0.02, z), (0.07, z + 0.034), (0.12, z + 0.022), (0.07, z + 0.002)]), 0.07 - g.ax, 0)
+        st = np.minimum(st, d)
+    solid("stripe", plate(base, -0.002, 0.0028, st, 0.0006), g, M["black"], root, 40)
+    # Ears: one soft-edged shell each, black inside.
+    e = hull(g, [(0.03, -0.005, 0.12), (0.104, 0.015, 0.062), (0.05, 0.05, 0.118), (0.104, 0.055, 0.068), (0.112, 0.035, 0.226), (0.117, 0.038, 0.222)], 0.005, mirror=False)
+    other_side(solid("ear", e, g, M["paint"], root, 50))
+    inner = front(g, [(0.055, 0.124), (0.096, 0.09), (0.108, 0.196)])
+    other_side(solid("ear-in", plate(e, -0.002, 0.004, smax(inner, smax(g.y - 0.03, -g.x, 0), 0), 0.001), g, M["black"], root, 40))
     return root
 
 
 def buffalo(M):
     root = _root("buffalo")
-    g = Grid((-0.14, -0.2, -0.175), (0.14, 0.15, 0.17), VOX)
-    skull = hull(g, [
-        (0.055, -0.05, 0.135), (0.055, 0.06, 0.142), (0.108, -0.01, 0.085), (0.11, 0.07, 0.07), (0.104, -0.045, 0.02), (0.1, 0.07, -0.05),
-        (0.08, -0.05, -0.08), (0.045, -0.112, 0.08), (0.04, -0.118, 0.01), (0.05, -0.02, -0.125), (0.055, 0.13, 0.05), (0.05, 0.11, -0.08),
-    ], 0.01)
-    snout = hull(g, [(0.034, -0.11, 0.03), (0.05, -0.09, 0.0), (0.04, -0.15, -0.05), (0.05, -0.155, -0.09), (0.052, -0.11, -0.05), (0.05, -0.13, -0.125), (0.035, -0.15, -0.13), (0.045, -0.06, -0.125)], 0.007)
-    base = smin(skull, snout, 0.012)
-    slit = [(0.036, 0.005), (0.038, 0.0145), (0.092, 0.034), (0.1, 0.027), (0.066, 0.0085)]
-    eye = _grow(front(g, slit), 0.0045)
-    fore = g.y - 0.02
-    solid("shell", base, g, M["shell"], root)
-    _eyes(root, g, base, M, slit)
-    # A ram: a slab of steel from horn to horn, and a keel down the snout.
-    ram = front(g, [(-0.01, 0.05), (0.03, 0.045), (0.05, 0.03), (0.115, 0.055), (0.13, 0.09), (0.1, 0.125), (0.055, 0.15), (-0.01, 0.155)])
-    f = plate(base, 0.006, 0.017, smax(smax(ram, -eye, 0), fore, 0), 0.004)
-    f = smax(f, -front(g, [(-0.01, 0.112), (0.04, 0.108), (0.062, 0.092), (0.066, 0.096), (0.044, 0.113), (-0.01, 0.117)]), 0.001)
-    solid("ram", f, g, M["paint"], root)
-    keel = front(g, [(-0.01, 0.09), (0.008, 0.082), (0.03, 0.03), (0.023, -0.04), (0.033, -0.066), (-0.01, -0.074)])
-    solid("keel", plate(base, 0.006, 0.013, smax(keel, g.y + 0.05, 0), 0.004), g, M["silver"], root)
-    for z in (0.052, 0.018, -0.016):
-        import mathutils
-
-        for s in (1, -1):
-            bpy.ops.mesh.primitive_cylinder_add(radius=0.0042, depth=0.01, vertices=6, location=(0.013 * s, -0.135 - (0.052 - z) * 0.32, z), rotation=(1.5, 0, 0))
-            bolt = bpy.context.object
-            bolt.data.materials.append(M["shell"])
-            bolt.parent = root
-    cheek = front(g, [(0.042, -0.002), (0.066, -0.002), (0.108, 0.022), (0.122, 0.01), (0.108, -0.06), (0.076, -0.1), (0.052, -0.07)])
-    f = plate(base, 0.005, 0.01, smax(smax(cheek, -eye, 0), g.y - 0.04, 0), 0.003)
-    solid("cheek", smax(f, -_vents(g, -0.02, 0.016, 3, 0.066, 0.1, 0.0035), 0.001), g, M["paint"], root)
-    noseband = front(g, [(-0.01, -0.078), (0.034, -0.072), (0.06, -0.086), (0.058, -0.13), (0.036, -0.145), (-0.01, -0.145)])
-    nostril = front(g, [(0.02, -0.096), (0.04, -0.089), (0.043, -0.099), (0.028, -0.107)])
-    f = plate(base, 0.004, 0.012, smax(noseband, g.y + 0.07, 0), 0.003)
-    solid("noseband", smax(f, -nostril, 0.001), g, M["shell"], root)
-    solid("nostril", plate(base, 0.002, 0.004, smax(nostril, g.y + 0.07, 0), 0.0005), g, M["glow"], root)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.026, minor_radius=0.0045, major_segments=40, minor_segments=8, location=(0, -0.172, -0.135), rotation=(1.35, 0, 0))
+    g = Grid((-0.14, -0.2, -0.165), (0.14, 0.165, 0.17), VOX)
+    base = smin(_skull(g, 0.072, -0.07), egg(g, (0, -0.1, -0.075), (0.05, 0.062, 0.046), 3.0), 0.05)
+    # A heavy brow hangs over the visor.
+    base = smin(base, hull(g, [(0.0, -0.125, 0.05), (0.05, -0.115, 0.068), (0.1, -0.05, 0.085), (0.0, -0.09, 0.12), (0.08, -0.02, 0.12), (0.0, -0.06, 0.02)], 0.012), 0.014)
+    visor = _rounded(front(g, [(-0.02, 0.02), (0.012, 0.022), (0.05, 0.044), (0.13, 0.062), (0.13, -0.002), (0.07, -0.032), (0.04, -0.034), (-0.02, -0.03)]), 0.007)
+    crown = front(g, [(-0.02, 0.05), (0.012, 0.056), (0.03, 0.09), (0.034, 0.2), (-0.02, 0.2)])
+    _shell(root, g, base, visor, M)
+    solid("crown", plate(base, 0.0004, 0.005, smax(_rounded(crown, 0.003), g.y - 0.09, 0), 0.002), g, M["black"], root, 40)
+    _lit(root, g, base, [[(0.022, -0.004), (0.028, 0.01), (0.096, 0.043), (0.103, 0.028), (0.062, 0.002)]], M)
+    muzzle = _rounded(front(g, [(-0.02, -0.056), (0.026, -0.056), (0.044, -0.075), (0.04, -0.108), (-0.02, -0.116)]), 0.006)
+    nose = _rounded(front(g, [(0.016, -0.078), (0.036, -0.068), (0.039, -0.08), (0.025, -0.089)]), 0.002)
+    f = plate(base, 0.0004, 0.006, smax(muzzle, g.y + 0.06, 0), 0.003)
+    solid("muzzle", smax(f, -nose, 0.0015), g, M["black"], root, 40)
+    solid("nostril", plate(base, 0.0, 0.0024, smax(nose, g.y + 0.08, 0), 0.0005), g, M["glow"], root, 40)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.023, minor_radius=0.0042, major_segments=64, minor_segments=16, location=(0, -0.172, -0.118), rotation=(1.3, 0, 0))
     ring = bpy.context.object
-    ring.data.materials.append(M["gold"])
+    ring.data.shade_smooth()
+    ring.data.materials.append(M["chrome"])
     ring.parent = root
-    pts = [(0.085, 0.0, 0.098), (0.17, 0.012, 0.1), (0.265, -0.01, 0.135), (0.3, -0.06, 0.225), (0.262, -0.105, 0.31), (0.225, -0.12, 0.345)]
-    horn("horn", pts, 0.05, 0.002, M["horn"], root, 8, 60, 0.85, 0.5, 0.9)
-    horn("horn-root", [(0.08, 0.0, 0.098), (0.115, 0.006, 0.098), (0.15, 0.01, 0.099)], 0.057, 0.051, M["silver"], root, 8, 8, 0.86)
-    horn("horn-band", [(0.188, 0.012, 0.104), (0.205, 0.01, 0.108)], 0.0455, 0.0435, M["gold"], root, 8, 3, 0.86)
-    blade("ear", [(0, -0.018), (0.03, -0.022), (0.105, -0.002), (0.03, 0.016), (0, 0.014)], 0.008, M["shell"], root, (0.1, 0.03, 0.045), (0.2, 0.06, 0.012), (0.1, -1, 0.3))
+    pts = [(0.085, 0.01, 0.088), (0.165, 0.02, 0.1), (0.232, 0.0, 0.145), (0.25, -0.04, 0.225), (0.222, -0.075, 0.29)]
+    horn("horn", pts, 0.05, 0.004, M["chrome"], root, 28, 70, 1.0, 0.0, 1.15)
+    horn("cuff", [(0.092, 0.011, 0.089), (0.118, 0.016, 0.092), (0.145, 0.019, 0.096)], 0.056, 0.0515, M["rubber"], root, 28, 8, 1.0)
+    horn("band", [(0.146, 0.019, 0.0965), (0.151, 0.019, 0.0975)], 0.0508, 0.05, M["glow"], root, 28, 2, 1.0)
     return root
 
 
 def falcon(M):
     root = _root("falcon")
-    g = Grid((-0.13, -0.225, -0.165), (0.13, 0.15, 0.165), VOX)
-    skull = hull(g, [
-        (0.02, -0.06, 0.14), (0.035, 0.05, 0.15), (0.082, -0.02, 0.09), (0.09, 0.07, 0.08), (0.095, -0.03, 0.018), (0.09, 0.07, -0.05),
-        (0.07, -0.045, -0.075), (0.016, -0.108, 0.08), (0.018, -0.118, 0.01), (0.035, -0.09, -0.105), (0.045, -0.02, -0.12), (0.05, 0.13, 0.05), (0.045, 0.11, -0.08),
-    ], 0.01)
-    beak = hull(g, [(0.0, -0.105, 0.075), (0.022, -0.1, 0.05), (0.0, -0.168, 0.028), (0.026, -0.12, -0.005), (0.0, -0.205, -0.03), (0.014, -0.15, -0.045), (0.0, -0.198, -0.085), (0.0, -0.155, -0.06)], 0.002)
-    base = smin(skull, beak, 0.004)
-    slit = [(0.029, 0.012), (0.031, 0.0205), (0.086, 0.0495), (0.093, 0.0415), (0.06, 0.0195)]
-    eye = _grow(front(g, slit), 0.004)
-    fore = g.y - 0.02
-    solid("shell", skull, g, M["shell"], root)
-    _eyes(root, g, skull, M, slit)
-    # The beak is one folded sheet of steel that runs up into a crest.
-    solid("beak", plate(base, 0.002, 0.007, smax(front(g, [(-0.01, 0.17), (0.007, 0.17), (0.014, 0.075), (0.026, 0.03), (0.03, 0.0), (0.022, -0.03), (0.008, -0.095), (-0.01, -0.1)]), g.y - 0.0, 0), 0.0015), g, M["silver"], root)
-    # Brows that open into wings.
-    wing = front(g, [(0.0165, 0.08), (0.03, 0.036), (0.034, 0.028), (0.092, 0.06), (0.12, 0.094), (0.07, 0.092), (0.042, 0.15), (0.0115, 0.17)])
-    solid("wing", plate(base, 0.005, 0.01, smax(smax(wing, -eye, 0), fore, 0), 0.0025), g, M["paint"], root)
-    tear = front(g, [(0.034, 0.006), (0.062, 0.01), (0.098, 0.034), (0.11, 0.02), (0.1, -0.03), (0.07, -0.1), (0.056, -0.112), (0.05, -0.05)])
-    solid("tear", plate(skull, 0.004, 0.009, smax(smax(tear, -eye, 0), g.y - 0.03, 0), 0.0025), g, M["paint"], root)
-    gill = front(g, [(0.02, -0.052), (0.045, -0.052), (0.052, -0.11), (0.03, -0.125), (0.006, -0.125), (0.01, -0.09)])
-    f = plate(skull, 0.002, 0.012, smax(gill, g.y + 0.03, 0), 0.002)
-    solid("gill", smax(f, -_vents(g, -0.07, 0.013, 4, 0.02, 0.046, 0.003, -0.4), 0.0008), g, M["shell"], root)
-    # Feathers: long blades thrown back.
-    for i, (a, t, l) in enumerate((((0.052, 0.0, 0.118), (0.12, 0.16, 0.25), 0.2), ((0.074, 0.0, 0.096), (0.19, 0.17, 0.2), 0.215), ((0.09, 0.01, 0.066), (0.235, 0.17, 0.135), 0.2), ((0.094, 0.02, 0.03), (0.23, 0.18, 0.06), 0.165))):
-        o = [(0, -0.013), (l * 0.3, -0.02), (l, 0.004), (l * 0.55, 0.015), (0, 0.013)]
-        blade("feather", o, 0.0055, M["paint"] if i % 2 else M["silver"], root, a, t, (0.45, -1, 0.35), bend=0.9)
-    for i, (y, z, dy, dz, l) in enumerate(((-0.05, 0.142, 0.05, 0.085, 0.1), (0.0, 0.15, 0.075, 0.085, 0.13), (0.05, 0.15, 0.1, 0.06, 0.14))):
-        o = [(0, -0.022), (l * 0.4, -0.02), (l, 0.01), (l * 0.45, 0.02), (0, 0.022)]
-        blade("crest", o, 0.0065, M["silver" if i % 2 else "paint"], root, (0, y, z), (0, y + dy, z + dz), (1, 0, 0), mirror=False)
+    g = Grid((-0.13, -0.215, -0.155), (0.13, 0.165, 0.165), VOX)
+    beak = hull(g, [(0.0, -0.09, 0.075), (0.034, -0.095, 0.02), (0.0, -0.168, 0.012), (0.03, -0.1, -0.035), (0.0, -0.196, -0.035), (0.0, -0.176, -0.07), (0.01, -0.12, -0.065)], 0.014)
+    skull = _skull(g, 0.07)
+    base = smin(skull, beak, 0.022)
+    visor = _rounded(front(g, [(0.034, 0.012), (0.05, 0.046), (0.13, 0.078), (0.13, 0.012), (0.085, -0.03), (0.05, -0.07), (0.038, -0.03)]), 0.006)
+    _shell(root, g, base, visor, M, [_seam(g, smax(side(g, [(-0.2, -0.2), (-0.01, -0.2), (0.055, 0.02), (0.03, 0.07), (-0.2, 0.07)]), -visor - 0.02, 0))])
+    _lit(root, g, base, [[(0.036, 0.01), (0.043, 0.022), (0.096, 0.052), (0.102, 0.036), (0.068, 0.012)]], M)
+    solid("beak", plate(base, 0.0005, 0.004, smax(front(g, [(-0.02, 0.18), (0.005, 0.18), (0.012, 0.07), (0.028, 0.02), (0.031, -0.03), (0.018, -0.1), (-0.02, -0.11)]), g.y - 0.07, 0), 0.002), g, M["satin"], root, 40)
+    vents = None
+    for i in range(3):
+        z = -0.078 - i * 0.012
+        d = _rounded(front(g, [(0.03, z), (0.05, z + 0.006), (0.05, z + 0.008), (0.03, z + 0.002)]), 0.0016)
+        vents = d if vents is None else np.minimum(vents, d)
+    solid("vent", plate(base, -0.001, 0.0018, smax(vents, g.y, 0), 0.0004), g, M["rubber"], root, 40)
+    # Wings: three swept fins on each side, like the tail of a race car.
+    for i, (z, l, up) in enumerate(((0.1, 0.25, 0.17), (0.068, 0.27, 0.115), (0.03, 0.23, 0.05))):
+        o = [(0, -0.014), (l * 0.5, -0.017), (l * 0.92, -0.007), (l, 0.004), (l * 0.94, 0.009), (l * 0.4, 0.017), (0, 0.016)]
+        x = (0.07, 0.096, 0.106)[i]
+        blade("fin", o, 0.0055, M["paint" if i == 1 else "black"], root, (x, -0.01, z), (x + 0.1, 0.15, z + up), (0.5, -0.6, 0.9), bend=0.5)
     return root
 
 
 def dragon(M):
     root = _root("dragon")
-    g = Grid((-0.135, -0.24, -0.18), (0.135, 0.15, 0.165), VOX)
-    skull = hull(g, [
-        (0.025, -0.055, 0.135), (0.045, 0.05, 0.145), (0.09, -0.02, 0.085), (0.098, 0.07, 0.075), (0.1, -0.035, 0.015), (0.095, 0.07, -0.05),
-        (0.08, -0.04, -0.075), (0.026, -0.105, 0.075), (0.024, -0.115, 0.01), (0.04, -0.08, -0.1), (0.05, -0.02, -0.12), (0.055, 0.13, 0.05), (0.05, 0.11, -0.08),
-    ], 0.01)
-    snout = hull(g, [(0.022, -0.1, 0.045), (0.034, -0.09, 0.0), (0.014, -0.185, 0.012), (0.03, -0.2, -0.006), (0.022, -0.218, -0.03), (0.05, -0.13, -0.026), (0.026, -0.2, -0.046), (0.05, -0.1, -0.045), (0.055, -0.07, -0.015)], 0.004)
-    base = smin(skull, snout, 0.01)
-    slit = [(0.03, 0.008), (0.032, 0.017), (0.088, 0.047), (0.096, 0.04), (0.06, 0.0165)]
-    eye = _grow(front(g, slit), 0.0045)
-    fore = g.y - 0.02
-    solid("shell", base, g, M["shell"], root)
-    _eyes(root, g, base, M, slit)
-    # Overlapping scales from the snout up over the crown.
-    for i, (z0, z1, w0, w1) in enumerate(((0.012, 0.05, 0.02, 0.028), (0.04, 0.082, 0.024, 0.034), (0.072, 0.115, 0.026, 0.036), (0.103, 0.165, 0.026, 0.034))):
-        r = front(g, [(-0.01, z0 - 0.012), (0.004, z0 - 0.012), (w0, z0 + 0.004), (w1, z1), (-0.01, z1 + 0.012)])
-        solid("scale", plate(base, 0.011 - i * 0.0014, 0.007, smax(r, g.y + 0.0, 0), 0.002), g, M["shell"] if i % 2 else M["paint"], root)
-    brow = front(g, [(0.018, 0.026), (0.03, 0.024), (0.092, 0.058), (0.118, 0.07), (0.105, 0.1), (0.055, 0.15), (0.03, 0.15)])
-    solid("brow", plate(base, 0.005, 0.0125, smax(smax(brow, -eye, 0), fore, 0), 0.003), g, M["paint"], root)
-    nose = front(g, [(-0.01, 0.0), (0.014, 0.006), (0.036, 0.004), (0.042, -0.018), (0.034, -0.036), (-0.01, -0.03)])
-    nostril = front(g, [(0.012, -0.012), (0.026, -0.001), (0.029, -0.008), (0.017, -0.018)])
-    f = plate(base, 0.002, 0.008, smax(nose, g.y + 0.125, 0), 0.002)
-    solid("nose", smax(f, -nostril, 0.001), g, M["silver"], root)
-    cheek = front(g, [(0.044, 0.0), (0.066, 0.006), (0.1, 0.03), (0.118, 0.014), (0.098, -0.04), (0.066, -0.06), (0.05, -0.03)])
-    solid("cheek", plate(base, 0.004, 0.009, smax(smax(cheek, -eye, 0), g.y - 0.03, 0), 0.0025), g, M["paint"], root)
-    jaw = hull(g, [(0.0, -0.186, -0.1), (0.024, -0.178, -0.098), (0.06, -0.09, -0.072), (0.084, -0.02, -0.05), (0.078, -0.01, -0.1), (0.028, -0.155, -0.124), (0.0, -0.166, -0.132), (0.03, -0.04, -0.15)], 0.004)
-    solid("jaw", jaw, g, M["shell"], root)
-    solid("chin", plate(jaw, 0.001, 0.006, smax(front(g, [(-0.01, -0.09), (0.028, -0.092), (0.05, -0.078), (0.05, -0.1), (0.02, -0.15), (-0.01, -0.16)]), g.y + 0.07, 0), 0.002), g, M["paint"], root)
-    for x, y, z, l in ((0.021, -0.2, -0.042, 0.05), (0.034, -0.17, -0.04, 0.024), (0.043, -0.145, -0.038, 0.03), (0.047, -0.118, -0.038, 0.02)):
-        horn("tooth", [(x, y, z), (x + 0.002, y - 0.003, z - l * 0.5), (x - 0.002, y, z - l)], 0.0058, 0.0006, M["bone"], root, 6, 10, 0.8)
-    for x, y, z, l in ((0.027, -0.164, -0.096, 0.042), (0.04, -0.13, -0.086, 0.026), (0.05, -0.108, -0.08, 0.022)):
-        horn("tooth", [(x, y, z), (x + 0.002, y - 0.003, z + l * 0.5), (x, y, z + l)], 0.0055, 0.0006, M["bone"], root, 6, 10, 0.8)
-    # Antlers thrown back like knives, and a mane of blades sweeping up behind the jaw.
-    horn("antler", [(0.05, -0.01, 0.12), (0.09, 0.035, 0.19), (0.165, 0.09, 0.245), (0.19, 0.11, 0.35)], 0.024, 0.0015, M["horn"], root, 6, 40, 0.8, 0.4)
-    horn("tine", [(0.084, 0.03, 0.182), (0.08, 0.01, 0.235), (0.11, -0.02, 0.29)], 0.015, 0.001, M["horn"], root, 6, 20, 0.8)
-    horn("tine", [(0.15, 0.08, 0.236), (0.21, 0.08, 0.255), (0.255, 0.06, 0.315)], 0.0145, 0.001, M["horn"], root, 6, 20, 0.8)
-    for i, (a, t, l) in enumerate((((0.088, 0.02, 0.07), (0.18, 0.13, 0.17), 0.15), ((0.092, 0.015, 0.035), (0.21, 0.12, 0.1), 0.175), ((0.092, 0.01, -0.005), (0.21, 0.1, 0.035), 0.165), ((0.088, 0.0, -0.045), (0.19, 0.08, -0.02), 0.14), ((0.078, -0.01, -0.08), (0.15, 0.06, -0.075), 0.11))):
-        o = [(0, -0.02), (l * 0.3, -0.026), (l * 0.75, -0.006), (l, 0.016), (l * 0.6, 0.014), (0, 0.018)]
-        blade("mane", o, 0.007, M["shell"] if i % 2 else M["paint"], root, a, t, (0.55, -1, 0.3), bend=0.8)
-    # Horned brow: the scowl.
-    blade("scowl", [(0, -0.012), (0.03, -0.016), (0.085, 0.004), (0.035, 0.012), (0, 0.01)], 0.007, M["paint"], root, (0.05, -0.098, 0.05), (0.125, -0.06, 0.1), (0.2, -1, 0.6))
-    for i, (y, z, dy, dz, l) in enumerate(((-0.085, 0.1, 0.02, 0.05, 0.05), (-0.05, 0.135, 0.04, 0.07, 0.075), (0.0, 0.15, 0.06, 0.075, 0.095), (0.055, 0.148, 0.08, 0.055, 0.1))):
-        o = [(0, -0.022), (l * 0.4, -0.02), (l, 0.01), (l * 0.45, 0.02), (0, 0.022)]
-        blade("crest", o, 0.0065, M["silver" if i % 2 else "paint"], root, (0, y, z), (0, y + dy, z + dz), (1, 0, 0), mirror=False)
+    g = Grid((-0.135, -0.205, -0.165), (0.135, 0.165, 0.165), VOX)
+    base = smin(_skull(g, 0.078, -0.075), egg(g, (0, -0.105, -0.036), (0.05, 0.07, 0.034), 2.5), 0.04)
+    visor = _rounded(front(g, [(0.018, 0.012), (0.04, 0.045), (0.13, 0.074), (0.13, 0.01), (0.08, -0.012), (0.05, -0.012)]), 0.007)
+    _shell(root, g, base, visor, M)
+    _lit(root, g, base, [[(0.026, 0.012), (0.034, 0.024), (0.094, 0.052), (0.1, 0.037), (0.064, 0.012)]], M)
+    # The grin: a black mirror mouth with teeth of light.
+    mouth = _rounded(front(g, [(-0.02, -0.064), (0.04, -0.06), (0.078, -0.034), (0.082, -0.044), (0.06, -0.088), (0.03, -0.104), (-0.02, -0.106)]), 0.003)
+    solid("mouth", plate(base, -0.0005, 0.003, smax(mouth, g.y, 0), 0.001), g, M["visor"], root, 50)
+    teeth = []
+    for i, x in enumerate((0.0, 0.0165, 0.033, 0.0495)):
+        t, h = -0.064 + max(0, x - 0.03) * 0.7, (0.012, 0.022, 0.015, 0.012)[i]
+        teeth.append([(x - 0.006, t), (x + 0.006, t + 0.001), (x + 0.001, t - h)])
+        if i < 3:
+            b = -0.102 + i * 0.004
+            teeth.append([(x + 0.003, b), (x + 0.0135, b + 0.003), (x + 0.008, b + (0.013, 0.012, 0.01)[i])])
+    _lit(root, g, base, teeth, M, 0.0024)
+    # A spine of overlapping scales over the crown.
+    for i, z in enumerate((0.03, 0.062, 0.094, 0.126)):
+        w = 0.021 + i * 0.002
+        r = _rounded(front(g, [(-0.02, z - 0.012), (0.0, z - 0.012), (w, z + 0.008), (w * 0.9, z + 0.028), (-0.02, z + 0.03)]), 0.002)
+        solid("scale", plate(base, 0.004 - i * 0.0008, 0.003, smax(r, g.y - 0.03, 0), 0.0015), g, M["black"], root, 40)
+    nose = _rounded(front(g, [(0.014, -0.022), (0.026, -0.014), (0.029, -0.021), (0.019, -0.028)]), 0.0015)
+    solid("nostril", plate(base, -0.0005, 0.0015, smax(nose, g.y + 0.1, 0), 0.0004), g, M["rubber"], root, 40)
+    horn("antler", [(0.05, 0.0, 0.118), (0.082, 0.035, 0.185), (0.15, 0.07, 0.235), (0.168, 0.075, 0.32)], 0.02, 0.0035, M["chrome"], root, 24, 60, 1.0)
+    horn("tine", [(0.078, 0.03, 0.178), (0.07, 0.01, 0.225), (0.092, -0.015, 0.27)], 0.0125, 0.003, M["chrome"], root, 24, 30, 1.0)
+    horn("tine", [(0.138, 0.066, 0.226), (0.19, 0.066, 0.245), (0.226, 0.05, 0.3)], 0.012, 0.003, M["chrome"], root, 24, 30, 1.0)
+    # Whiskers of light, and swept fins behind the cheeks.
+    horn("whisker", [(0.044, -0.148, -0.034), (0.09, -0.165, -0.055), (0.135, -0.14, -0.03), (0.175, -0.1, -0.062), (0.215, -0.07, -0.03)], 0.0036, 0.002, M["glow"], root, 12, 70, 1.0)
+    for i, (z, l, up) in enumerate(((0.045, 0.14, 0.085), (0.005, 0.15, 0.035), (-0.035, 0.125, -0.02))):
+        o = [(0, -0.017), (l * 0.5, -0.02), (l, 0.006), (l * 0.5, 0.017), (0, 0.018)]
+        blade("fin", o, 0.007, M["paint" if i == 1 else "black"], root, (0.1, 0.01, z), (0.2, 0.1, z + up), (0.5, -1, 0.3), bend=0.8)
     return root
 
 

@@ -1,8 +1,7 @@
-"""A player in plate armour and an animal war helmet, aiming one of the game's guns. Faces -Y; the head sits at z = 1.62."""
+"""A player in a down jacket and an animal street helmet, aiming one of the game's guns. Faces -Y; the head sits at z = 1.62."""
 import math
 import os
 import pathlib
-import random
 
 import bpy
 import numpy as np
@@ -10,7 +9,7 @@ from mathutils import Euler, Matrix, Vector
 
 import stage
 from helmets import HELMETS
-from sdf import Grid, blade, frame, front, horn, hull, other_side, plate, shard, side, smax, solid
+from sdf import Grid, _object, horn, plate, shard, smax, smin, solid
 
 HEAD = Vector((0, -0.02, 1.62))
 
@@ -23,148 +22,123 @@ def _own(ob, root):
     return ob
 
 
-def _limb(name, a, b, r0, r1, M, root, out):
-    """A sleeve from `a` to `b` with an armour shell on the side that faces `out`."""
-    a, b = Vector(a), Vector(b)
-    horn(name, [a, (a + b) / 2, b], r0, r1, M["cloth"], root, 10, 8, 1.0, mirror=False)
-    m = frame(a, b, out)
-    n = (b - a).length
-    for i, (u0, u1, g, mat) in enumerate(((0.1, 0.62, 1.3, "sleek"), (0.56, 0.98, 1.16, "paint" if name == "forearm" else "sleek"))):
-        p = []
-        for u, k in ((u0, 0.86), (u0 + 0.06, 1.0), (u1 - 0.1, 0.98), (u1, 0.8)):
-            r = (r0 + (r1 - r0) * u) * g * k
-            p += [(u * n, v * r, w * r) for v, w in ((-1.0, -0.25), (-0.86, 0.5), (-0.32, 1.02), (0.32, 1.02), (0.86, 0.5), (1.0, -0.25))]
-        shard(name + "-plate", p, M[mat], root, m, 0.004)
-    return m, n
+def _puff(t, width):
+    """Quilting: 0 at the seams, 1 in the middle of each roll."""
+    return np.abs(np.sin(np.pi * t / width)) ** 0.45
 
 
-def _torso(M, root):
-    g = Grid((-0.25, -0.24, 1.08), (0.25, 0.22, 1.6), VOX)
-    chest = hull(g, [
-        (0.1, -0.05, 1.475), (0.175, -0.03, 1.44), (0.2, -0.075, 1.36), (0.185, -0.085, 1.26), (0.075, -0.135, 1.39), (0.07, -0.15, 1.29), (0.0, -0.135, 1.4),
-        (0.13, -0.095, 1.13), (0.05, -0.115, 1.13), (0.17, 0.11, 1.43), (0.2, 0.13, 1.3), (0.13, 0.11, 1.12), (0.06, 0.15, 1.4), (0.05, 0.16, 1.28),
-    ], 0.02)
-    solid("chest", chest, g, M["shell"], root)
-    fwd = g.y + 0.0
-    pec = front(g, [(0.017, 1.4), (0.055, 1.445), (0.15, 1.46), (0.21, 1.4), (0.21, 1.31), (0.165, 1.262), (0.06, 1.245), (0.017, 1.29)])
-    f = plate(chest, 0.004, 0.018, smax(pec, fwd, 0), 0.005)
-    for z in (1.345, 1.322):
-        f = smax(f, -front(g, [(0.12, z), (0.25, z + 0.035), (0.25, z + 0.043), (0.12, z + 0.008)]), 0.001)
-    solid("pec", f, g, M["shell"], root)
-    solid("pec-edge", plate(chest, 0.0035, 0.0205, smax(np.abs(pec + 0.007) - 0.0026, smax(fwd, 1.37 - g.z, 0), 0), 0.0005), g, M["paint"], root)
-    core = [(-0.01, 1.402), (0.011, 1.392), (0.011, 1.3), (-0.01, 1.282)]
-    solid("core", plate(chest, 0.004, 0.008, smax(front(g, core), fwd, 0), 0.001), g, M["trim"], root)
-    for i, (z, w) in enumerate(((1.232, 0.17), (1.192, 0.155), (1.152, 0.145))):
-        r = front(g, [(-0.01, z - 0.022), (0.05, z - 0.02), (w, z - 0.002), (w, z + 0.026), (0.055, z + 0.014), (-0.01, z + 0.002)])
-        solid("lame", plate(chest, 0.004, 0.011 - i * 0.002, smax(r, fwd, 0), 0.0025), g, M["silver"] if i == 1 else M["shell"], root)
-    # Gorget: a steel collar that opens at the throat and rises behind the jaw.
-    neck = hull(g, [(0.05, -0.115, 1.42), (0.12, -0.08, 1.42), (0.165, 0.03, 1.42), (0.12, 0.13, 1.42), (0.05, 0.15, 1.42), (0.05, -0.115, 1.56), (0.13, -0.07, 1.56), (0.168, 0.03, 1.56), (0.13, 0.14, 1.56), (0.05, 0.165, 1.56)], 0.012)
-    top = side(g, [(-0.3, 1.38), (-0.3, 1.45), (-0.1, 1.462), (-0.03, 1.515), (0.05, 1.55), (0.3, 1.6), (0.3, 1.38)])
-    f = plate(neck, -0.002, 0.012, smax(top, 1.41 - g.z, 0), 0.003)
-    solid("gorget", smax(f, -front(g, [(-0.01, 1.35), (0.012, 1.4), (0.035, 1.5), (-0.01, 1.5)]), 0.001), g, M["silver"], root)
-    horn("neck", [(0, 0.04, 1.38), (0, 0.035, 1.48), (0, 0.03, 1.6)], 0.085, 0.08, M["cloth"], root, 12, 6, 1.0, mirror=False)
-    # Belly and belt.
-    shard("belly", [(x, y, z) for z, w, d in ((1.16, 0.135, 0.1), (1.0, 0.145, 0.105), (0.7, 0.19, 0.12)) for x, y in ((w, -d * 0.4), (w * 0.6, -d), (w, 0.1), (w * 0.6, 0.15))], M["cloth"], root, None, 0.02, True)
-    for i, z in enumerate((1.1, 1.05, 1.0)):
-        shard("rib", [(x, y, z + dz) for dz in (-0.024, 0.024) for x, y in ((0.03, -0.138), (0.1, -0.118), (0.135, -0.07), (0.03, -0.1), (0.13, -0.05))], M["sleek"], root, None, 0.004, True)
-    shard("belt", [(x, y, z) for z in (0.93, 0.965) for x, y in ((0.06, -0.13), (0.17, -0.09), (0.18, 0.05), (0.06, 0.16))], M["sleek"], root, None, 0.004, True)
+def _sleeve(name, pts, r0, r1, mat, root, roll=0.08, side_=1):
+    """A down sleeve through points, pinched at every seam."""
+    pts = [Vector(p) for p in pts]
+    length = sum((b - a).length for a, b in zip(pts, pts[1:]))
+    n, sides = 110, 40
 
+    def at(t):
+        t *= len(pts) - 1
+        k = min(int(t), len(pts) - 2)
+        f = t - k
+        p0, p1, p2, p3 = pts[max(k - 1, 0)], pts[k], pts[k + 1], pts[min(k + 2, len(pts) - 1)]
+        return 0.5 * ((2 * p1) + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f**3)
 
-def _cloak(M, root, seed):
-    """A torn cloak, thrown back and to one side."""
-    rnd = random.Random(seed)
-    nu, nv = 70, 60
-    rips = [rnd.uniform(0.62, 1.0) for _ in range(15)]
     vs, fs = [], []
-    for j in range(nv + 1):
-        for i in range(nu + 1):
-            u, v = i / nu * 2 - 1, j / nv
-            fold = math.sin(u * 13 + v * 2.2) * 0.022 + math.sin(u * 23 + 1) * 0.008
-            x = u * (0.2 + 0.24 * v**0.7) + 0.07 * v**1.5
-            y = 0.17 - 0.1 * u * u * (1 - v * 0.4) + 0.13 * v + fold * (0.3 + v)
-            z = 1.5 - 0.07 * abs(u) ** 1.6 - 0.86 * v
-            vs.append((x, y, z))
-    for j in range(nv):
-        for i in range(nu):
-            u, v = (i + 0.5) / nu * (len(rips) - 1), (j + 0.5) / nv
-            k = int(u)
-            tip = rips[k] - abs(u - k - 0.5) * (0.5 if k % 2 else 0.28)
-            if v < tip:
-                a = j * (nu + 1) + i
-                fs.append((a, a + 1, a + nu + 2, a + nu + 1))
-    me = bpy.data.meshes.new("cloak")
-    me.from_pydata(vs, [], fs)
-    me.shade_smooth()
-    ob = bpy.data.objects.new("cloak", me)
-    bpy.context.scene.collection.objects.link(ob)
-    ob.data.materials.append(M["cloak"])
-    ob.modifiers.new("t", "SOLIDIFY").thickness = 0.004
-    _own(ob, root)
+    up = Vector((0, -1, 0.3))
+    for i in range(n + 1):
+        t = i / n
+        c, d = at(t), (at(min(1, t + 0.01)) - at(max(0, t - 0.01))).normalized()
+        up = (up - d * up.dot(d)).normalized()
+        b = d.cross(up)
+        for k in range(sides):
+            q = k / sides * math.tau
+            v = up * math.cos(q) + b * math.sin(q)
+            # Down sinks to the lower side, and no two rolls are alike.
+            wob = math.sin(q * 3 + i * 0.21 * side_) * 0.004 + math.sin(q * 5 - i * 0.13) * 0.002
+            sag = 1 + 0.12 * max(0, -v.z)
+            r = (r0 + (r1 - r0) * t - 0.01 + 0.018 * float(_puff(t * length + 0.008 * math.cos(q), roll)) + wob) * sag
+            vs.append(c + v * r)
+    for i in range(n):
+        for k in range(sides):
+            a, b_ = i * sides + k, i * sides + (k + 1) % sides
+            fs.append((a, b_, b_ + sides, a + sides))
+    fs += [tuple(range(sides)), tuple(range(n * sides, (n + 1) * sides))]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in vs], [], fs)
+    me.validate()
+    return _object(name, me, mat, root, 0)
 
 
-def _shoulders(kind, M, root):
-    big = {"buffalo": 1.16, "dragon": 1.05}.get(kind, 1.0)
-    g = Grid((0.1, -0.2, 1.2), (0.45, 0.24, 1.6), VOX)
-    c = Vector((0.225, 0.03, 1.4))
-    pts = [(0.125, -0.06, 1.475), (0.125, 0.12, 1.475), (0.2, -0.085, 1.505), (0.2, 0.145, 1.505), (0.29, -0.095, 1.48), (0.29, 0.155, 1.48), (0.345, -0.07, 1.42), (0.345, 0.13, 1.42), (0.36, -0.06, 1.3), (0.36, 0.12, 1.3), (0.27, -0.115, 1.38), (0.27, 0.17, 1.38), (0.25, -0.1, 1.28), (0.25, 0.15, 1.28), (0.16, -0.08, 1.36), (0.16, 0.14, 1.36)]
-    base = hull(g, [c + (Vector(p) - c) * big for p in pts], 0.012, mirror=False)
-    # Lames run from the neck down the arm, each one tucked under the last.
-    t = (g.x - 0.125) * 0.66 + (1.505 - g.z) * 0.75 + np.abs(g.y - 0.03) * 0.22
-    for i, (a, b, mat) in enumerate(((-0.1, 0.098, "paint"), (0.085, 0.15, "shell"), (0.138, 0.2, "paint"), (0.19, 0.245, "shell"))):
-        f = plate(base, 0.012 - i * 0.004, 0.009, smax(t - b, a - t, 0), 0.003)
-        ob = solid("pauldron", f, g, M[mat], root)
-        other_side(ob)
-        if i == 0:
-            other_side(solid("edge", plate(base, 0.0135, 0.0095, np.abs(t - b + 0.014) - 0.0032, 0.0005), g, M["trim"], root))
-    if kind == "tiger":
-        for i, x in enumerate((0.2, 0.245, 0.29)):
-            horn("claw", [(x, -0.03, 1.5 - i * 0.012), (x + 0.02, -0.055, 1.55 - i * 0.014), (x + 0.07, -0.045, 1.6 - i * 0.03)], 0.02, 0.001, M["silver"], root, 6, 18, 0.6)
-    if kind == "buffalo":
-        for x, y, z, l in ((0.23, 0.03, 1.52, 0.1), (0.31, 0.02, 1.49, 0.12), (0.37, 0.02, 1.42, 0.1)):
-            d = (Vector((x, y - 0.05, z)) - Vector((0.18, 0.03, 1.34))).normalized()
-            p = Vector((x, y, z))
-            horn("stud", [p - d * 0.01, p + d * l * 0.5, p + d * l], 0.026, 0.001, M["silver"], root, 6, 6, 1.0)
-    if kind == "falcon":
-        for i, (x, z) in enumerate(((0.2, 1.51), (0.255, 1.51), (0.305, 1.485), (0.345, 1.44))):
-            n = 0.19 - i * 0.012
-            o = [(0, -0.02), (n * 0.4, -0.026), (n, 0.006), (n * 0.5, 0.02), (0, 0.018)]
-            blade("quill", o, 0.007, M["paint" if i % 2 else "silver"], root, (x, 0.02, z), (x + 0.07 + i * 0.022, 0.13, z + 0.1 - i * 0.032), (0.3, -1, 0.3), bend=0.6)
-    if kind == "dragon":
-        for i, (x, z) in enumerate(((0.17, 1.51), (0.23, 1.515), (0.285, 1.495), (0.33, 1.455), (0.355, 1.395))):
-            o = [(0, -0.024), (0.05, -0.02), (0.1, 0.006), (0.045, 0.016), (0, 0.024)]
-            blade("ridge", o, 0.008, M["paint" if i % 2 else "silver"], root, (x, 0.0, z), (x + 0.035 + i * 0.013, 0.05, z + 0.085 - i * 0.016), (0.3, -1, 0.1))
+def _jacket(kind, M, root):
+    """A cropped down jacket with a high collar, a strap across it and a small bag on the chest."""
+    g = Grid((-0.33, -0.27, 0.84), (0.33, 0.28, 1.62), VOX * 1.1)
+    zs = [0.84, 0.95, 1.1, 1.25, 1.36, 1.43, 1.48, 1.53, 1.62]
+    rx = np.interp(g.z, zs, [0.2, 0.222, 0.24, 0.258, 0.262, 0.24, 0.175, 0.115, 0.1])
+    ry = np.interp(g.z, zs, [0.155, 0.175, 0.182, 0.18, 0.165, 0.145, 0.12, 0.1, 0.09])
+    cy = 0.04
+    q = (np.abs(g.x / rx) ** 2.3 + np.abs((g.y - cy) / ry) ** 2.3) ** (1 / 2.3)
+    body = ((q - 1) * np.minimum(rx, ry)).astype(np.float32)
+    body = smax(body, 0.87 - g.z, 0.03)
+    # The strap and the zip press the down flat.
+    strap = g.x * 0.72 + (g.z - 1.24) * 0.69
+    flat = np.clip((np.abs(strap) - 0.022) / 0.03, 0, 1) * np.clip((g.ax - 0.006 + np.clip((g.y - 0.0) * 9, 0, 1)) / 0.022, 0.15, 1)
+    roll = _puff(g.z + 0.1 * np.minimum(g.ax, 0.2) ** 2 * 4 + 0.006 * np.sin(g.x * 31) - 0.02, 0.094)
+    puffy = body + 0.01 - 0.021 * roll * flat - 0.0016 * np.sin(g.x * 47 + g.z * 60) * roll
+    f = smax(puffy, g.z - 1.49, 0.02)
+    solid("jacket", f, g, M["down"], root, 0)
+    solid("zip", smax(smax(body - 0.004, g.ax - 0.0045, 0), smax(g.y, g.z - 1.47, 0), 0.001), g, M["chrome"], root, 40)
+    s = smax(np.abs(strap) - 0.019, g.z - 1.5, 0)
+    solid("strap", plate(body, -0.001, 0.0045, s, 0.001), g, M["rubber"], root, 40)
+    solid("strap-line", plate(body, 0.003, 0.0014, np.abs(strap) - 0.0032, 0.0003), g, M["trim"], root, 40)
+    # Hem.
+    solid("hem", plate(body, -0.012, 0.016, np.abs(g.z - 0.885) - 0.02, 0.006), g, M["rubber"], root, 40)
+    # Collar: two fat rolls the chin sinks into.
+    a = np.sqrt((g.x / 1.0) ** 2 + ((g.y - 0.035) / 0.92) ** 2)
+    tilt = g.z + g.y * 0.16
+    c = None
+    for z, r, t in ((1.452, 0.152, 0.042), (1.512, 0.146, 0.034)):
+        d = np.sqrt((a - r) ** 2 + ((tilt - z) * 1.12) ** 2) - t - 0.0025 * np.sin(np.arctan2(g.x, g.y) * 9 + z * 40)
+        c = d if c is None else smin(c, d, 0.008)
+    c = smax(c, 0.004 - g.ax - np.clip((g.y + 0.02) * 5, 0, 1), 0.006)
+    solid("collar", c, g, M["down"], root, 0)
+    solid("lining", smax(smax(a - 0.135, tilt - 1.525, 0.01), 1.4 - g.z, 0), g, M["cloth"], root, 0)
+    # Chest bag, buckle and a woven label.
+    at = Matrix.Translation((-0.012, -0.162, 1.205)) @ Euler((math.radians(4), math.radians(-43.8), 0)).to_matrix().to_4x4()
+    box = lambda w, h, d, y=0.0, z=0.0, x=0.0: [(x + sx * w, y + sy * d, z + sz * h) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    shard("bag", box(0.062, 0.04, 0.02), M["rubber"], root, at, 0.009)
+    shard("flap", box(0.064, 0.018, 0.006, -0.02, 0.022), M["cloth"], root, at, 0.004)
+    shard("label", box(0.017, 0.0055, 0.002, -0.0275, 0.018, 0.03), M["trim"], root, at, 0.001)
+    shard("clip", box(0.012, 0.012, 0.004, -0.026, 0.008, -0.026), M["chrome"], root, at, 0.002)
+    # Trousers.
+    shard("hips", [(x, y, z) for z, w, d in ((0.9, 0.18, 0.13), (0.6, 0.2, 0.14)) for x, y in ((w, 0.0), (w * 0.6, -d + 0.03), (w, 0.08), (w * 0.6, 0.17))], M["cloth"], root, None, 0.03, True)
 
 
-def figure(kind, guns, paint, trim, gun, eye="#ff7a00", cloak="#3a0d12", head=(0, 0, 0), aim=(0.05, -0.2, -0.27), aim_rot=(0, 0, 0), glow=3.2):
+def figure(kind, guns, paint, trim, gun, eye="#ff7a00", head=(0, 0, 0), aim=(0.05, -0.2, -0.27), aim_rot=(0, 0, 0), glow=2.6):
     """`aim`: where the gun's trigger sits relative to the head; `aim_rot`: pitch, roll, yaw of the gun in degrees."""
     M = dict(
-        paint=stage.armour("paint", paint, 0.45, 0.3, coat=0.5),
-        shell=stage.armour("shell", "#1b1c25", 0.75, 0.34),
-        silver=stage.armour("silver", "#7b8090", 0.95, 0.28),
-        sleek=stage.armour("sleek", "#4a4e5c", 0.9, 0.3, worn=0.0),  # for plates with too few points to wear at the edges
-        gold=stage.armour("gold", "#d99a2b", 1.0, 0.25),
-        horn=stage.armour("horn", "#2a2725", 0.3, 0.36, "#c4b08c", 0.8),
-        bone=stage.principled("bone", "#e8dcc0", 0.35),
+        paint=stage.candy("paint", paint),
+        black=stage.principled("black", "#0a0a0f", 0.18, coat=1.0),
+        down=stage.nylon("down", "#0d0d13"),
+        visor=stage.mirror("visor"),
+        rubber=stage.principled("rubber", "#111017", 0.55),
+        chrome=stage.principled("chrome", "#d6d8e6", 0.09, 1.0),
+        satin=stage.principled("satin", "#b9bccd", 0.3, 1.0),
         dark=stage.principled("ink", "#0c0a12", 0.5),
         glow=stage.principled("glow", eye, 0.4, glow=glow),
-        cloth=stage.principled("cloth", "#17151f", 0.8, bump=(160, 0.25, (1, 1, 1))),
-        trim=stage.principled("trim", trim, 0.4, glow=3),
-        cloak=stage.principled("cloak", cloak, 0.85, bump=(120, 0.3, (1, 1, 1))),
+        cloth=stage.principled("cloth", "#15131c", 0.85, bump=(160, 0.25, (1, 1, 1))),
+        trim=stage.principled("trim", trim, 0.4, glow=2.4),
     )
     root = bpy.data.objects.new(kind, None)
     bpy.context.scene.collection.objects.link(root)
 
     helmet = _own(HELMETS[kind](M), root)
     helmet.name = "helmet"
-    helmet.location, helmet.rotation_euler, helmet.scale = HEAD + Vector((0, 0, 0.012)), [math.radians(a) for a in head], (1.22,) * 3
+    helmet.location, helmet.rotation_euler, helmet.scale = HEAD + Vector((0, 0, 0.02)), [math.radians(a) for a in head], (1.2,) * 3
     # The eyes light up the face around them.
     for s in (-1, 1):
         lamp = bpy.data.lights.new("eye", "POINT")
-        lamp.color, lamp.energy, lamp.shadow_soft_size = stage.rgb(eye)[:3], 0.55, 0.01
-        lamp.specular_factor = 0.0
+        lamp.color, lamp.energy, lamp.shadow_soft_size = stage.rgb(eye)[:3], 0.3, 0.01
         ob = _own(bpy.data.objects.new("eye", lamp), helmet)
+        ob.visible_glossy = False
         bpy.context.scene.collection.objects.link(ob)
-        ob.location = (0.062 * s, -0.125, 0.034)
+        ob.location = (0.06 * s, -0.15, 0.03)
 
     # Gun, with the gloves that come with it.
     before = set(bpy.data.objects)
@@ -200,16 +174,13 @@ def figure(kind, guns, paint, trim, gun, eye="#ff7a00", cloak="#3a0d12", head=(0
     bore.location, bore.rotation_euler = (tip[0], tip[2], tip[1]), (math.pi / 2, 0, 0)
     bore.data.materials.append(M["dark"])
 
-    _torso(M, root)
-    _cloak(M, root, kind)
-    _shoulders(kind, M, root)
+    _jacket(kind, M, root)
     for s, elbow, wrist in ((-1, r_elbow, r_wrist), (1, l_elbow, l_wrist)):
-        shoulder = Vector((0.225 * s, 0.035, 1.37))
-        out = Vector((s, -0.7, 0.25))
-        _limb("arm", shoulder, elbow, 0.074, 0.062, M, root, out)
-        m, n = _limb("forearm", elbow, wrist, 0.064, 0.044, M, root, out)
-        # Elbow cop with a spur.
-        shard("cop", [(u, v, w) for u, v, w in ((-0.05, 0, 0.05), (0.05, 0, 0.055), (0, -0.055, 0.03), (0, 0.055, 0.03), (-0.03, -0.04, 0.066), (-0.03, 0.04, 0.066), (0.03, 0, 0.085), (-0.07, 0, 0.09))], M["sleek"], root, m, 0.004)
+        shoulder = Vector((0.228 * s, 0.04, 1.39))
+        mid = (shoulder + elbow) / 2 + Vector((0.03 * s, 0, 0.012))
+        end = elbow.lerp(wrist, 0.9)
+        _sleeve("sleeve", [shoulder, mid, elbow, (elbow + end) / 2, end], 0.1, 0.064, M["down"], root, side_=s)
+        horn("cuff", [elbow.lerp(wrist, 0.84), elbow.lerp(wrist, 1.02)], 0.05, 0.044, M["rubber"], root, 24, 3, 1.0, mirror=False)
     return root
 
 
@@ -217,7 +188,7 @@ CAST = {
     "tiger": dict(paint="#ff4a0c", trim="#ffb020", gun="heavy-rifle", head=(8, 0, 4), aim=(-0.1, -0.3, -0.27), aim_rot=(7, 0, -5)),
     "falcon": dict(paint="#0a7dff", trim="#5fd8ff", gun="marksman", eye="#00b4ff", head=(6, 0, -6), aim=(-0.06, -0.24, -0.3), aim_rot=(3, 0, -4)),
     "dragon": dict(paint="#06a35c", trim="#63ffb0", gun="auto-shotgun", eye="#8dff00", head=(6, 0, 4), aim=(-0.02, -0.22, -0.32), aim_rot=(2, 0, 6)),
-    "buffalo": dict(paint="#5a2cff", trim="#c79bff", gun="lmg", eye="#ff1040", head=(20, 0, -3), aim=(-0.17, -0.22, -0.4), aim_rot=(-10, 0, -9)),
+    "buffalo": dict(paint="#5a2cff", trim="#c79bff", gun="lmg", eye="#ff1040", head=(12, 0, -3), aim=(-0.17, -0.22, -0.4), aim_rot=(-10, 0, -9)),
 }
 
 

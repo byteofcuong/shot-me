@@ -17,4 +17,4 @@ Work in an empty folder outside the repo, called `OUT` below. `blender` is the B
 5. Pack for the app: `python tools/key-art/pack.py OUT`.
 
 Where things are: `sdf.py` is the modelling kit (plates cut from distance fields, blades, horns), `helmets.py` the four helmets, `figure.py` the
-armour, pose and gun. Set `VOX=0.002` when building for a quick look; the default is finer and about five times slower.
+jacket, pose and gun. Set `VOX=0.002` when building for a quick look; the default is finer and about five times slower.
