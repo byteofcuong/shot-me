@@ -9,7 +9,7 @@ import {
   type RoomJoined,
   type RoomSnapshot,
   type ServerToClientEvents,
-  type ShotClaim,
+  type ShotClaimInput,
   type ShotRejected,
 } from "@shot-me/shared";
 import { io as connect, type Socket } from "socket.io-client";
@@ -60,7 +60,7 @@ const DIM = 32;
 const look = (k: number) =>
   Array.from({ length: DIM }, (_, i) => Math.cos(i * k * 0.7) + (i % k === 0 ? 3 : 0));
 let seq = 0;
-const claim = (target: number[] | null, over: Partial<ShotClaim> = {}): ShotClaim => ({
+const claim = (target: number[] | null, over: Partial<ShotClaimInput> = {}): ShotClaimInput => ({
   shotId: `sock-shot-${++seq}`,
   weaponId: "magnum",
   t: clock,

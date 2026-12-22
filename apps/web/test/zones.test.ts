@@ -43,7 +43,8 @@ describe("hitZoneAt", () => {
   it("head, torso and limb", () => {
     expect(hitZoneAt(p, { x: 0.5, y: 0.1 + 0.8 * 0.07 })).toBe("head");
     expect(hitZoneAt(p, { x: 0.5, y: 0.1 + 0.8 * 0.35 })).toBe("torso");
-    expect(hitZoneAt(p, { x: 0.5, y: 0.1 + 0.8 * 0.85 })).toBe("limb");
+    expect(hitZoneAt(p, { x: 0.57, y: 0.1 + 0.8 * 0.85 })).toBe("limb");
+    expect(hitZoneAt(p, { x: 0.5, y: 0.1 + 0.8 * 0.9 })).toBeNull(); // between the legs
   });
 });
 

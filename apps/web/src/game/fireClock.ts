@@ -1,0 +1,54 @@
+/** A tap this short before the gun is ready still counts: thumbs are not metronomes. */
+const TAP_BUFFER_MS = 250;
+/** After a longer hang than this the missed rounds are dropped instead of fired in one lump. */
+const CATCH_UP_MS = 400;
+
+/**
+ * When the gun fires. The fire rate runs on its own clock, not on the screen's: at 100 ms per round and 60 ms per frame
+ * a gun that waits for the next frame loses a third of its rate. Rounds due since the last frame are fired now, each
+ * stamped with the moment it was due. All times are performance.now().
+ */
+export class FireClock {
+  private readonly ready = new Map<string, number>();
+  private held = false;
+  /** Time of a tap that has not fired yet. */
+  private tapAt: number | null = null;
+  /** Rounds follow each other in one hold, so the next one is due exactly one interval after the last. */
+  private streak = false;
+
+  press(now: number): void {
+    this.held = true;
+    this.tapAt = now;
+    this.streak = false;
+  }
+
+  release(): void {
+    this.held = false;
+    this.streak = false;
+  }
+
+  /** The hold is over: the gun is empty, reloading, or its owner is down. */
+  stop(): void {
+    this.release();
+    this.tapAt = null;
+  }
+
+  /** Fresh guns: nothing is cooling down. */
+  reset(): void {
+    this.stop();
+    this.ready.clear();
+  }
+
+  /** The moment the next round leaves, or null when none is due by `now`. Call until null. */
+  next(gun: string, intervalMs: number, auto: boolean, now: number): number | null {
+    if (this.tapAt !== null && now - this.tapAt > TAP_BUFFER_MS) this.tapAt = null;
+    if (this.tapAt === null && !(auto && this.held)) return null;
+    const ready = this.ready.get(gun) ?? -Infinity;
+    if (now < ready) return null;
+    const at = this.streak && now - ready < CATCH_UP_MS ? ready : now;
+    this.ready.set(gun, at + intervalMs);
+    this.tapAt = null;
+    this.streak = auto && this.held;
+    return at;
+  }
+}

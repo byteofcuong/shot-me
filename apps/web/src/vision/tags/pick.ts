@@ -1,6 +1,6 @@
 import type { HitZone } from "@shot-me/shared";
 import type { Person, Point } from "../types.js";
-import { contains, expand, findAimed, hitZoneAt } from "../zones.js";
+import { contains, expand, findNear, hitZoneAt } from "../zones.js";
 import type { Tag } from "./types.js";
 
 export interface AimedTag {
@@ -27,18 +27,19 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * Which tag is "in the crosshair" (ADR 0005, point 6):
- * 1. the person under the crosshair (pose) wears it: a tag whose centre is inside that person's box, the one
- *    nearest the crosshair if several; the zone comes from the pose;
- * 2. no person found (too close, half out of frame): a tag whose square covers the crosshair, zone torso.
+ * 1. the person under the crosshair wears it: a tag whose centre is inside that person's box, the one nearest the
+ *    crosshair if several; the zone comes from their body shape;
+ * 2. no body found there (too close, half out of frame): a tag whose square covers the crosshair, zone torso.
  */
 export function pickTag(tags: readonly Tag[], persons: readonly Person[], aim: Point): AimedTag | null {
   if (tags.length === 0) return null;
-  const i = findAimed(persons, aim);
+  const i = findNear(persons, aim);
   if (i >= 0) {
     const person = persons[i]!;
     const box = expand(person.bbox, 0.02, 0.02);
     const worn = tags.filter((t) => contains(box, t.center)).sort((a, b) => dist(a.center, aim) - dist(b.center, aim));
-    if (worn[0]) return { tag: worn[0], hitZone: hitZoneAt(person, aim) };
+    const zone = hitZoneAt(person, aim, 0.01); // null = the bullet passes beside the body
+    if (worn[0] && zone) return { tag: worn[0], hitZone: zone };
   }
   const under = tags.find((t) => insideQuad(t.corners, aim));
   return under ? { tag: under, hitZone: "torso" } : null;

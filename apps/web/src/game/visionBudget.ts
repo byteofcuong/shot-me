@@ -17,8 +17,10 @@ export const VISION_FPS = {
 
 /** "Someone was in view recently" window. */
 export const PERSON_MEMORY_MS = 1500;
-/** Share of each frame the AI may use: the rest is left to the camera, HUD and the browser (and heat). */
-const FRAME_SHARE = 0.7;
+/** Share of the time the AI may use: the rest is left to the camera, the HUD and the browser (and heat). */
+const SHARE = 0.75;
+/** On the page the AI blocks everything else while it runs. */
+const SHARE_ON_PAGE = 0.4;
 
 export interface VisionBudgetInput {
   live: boolean;
@@ -29,6 +31,8 @@ export interface VisionBudgetInput {
   batterySaver: boolean;
   /** Smoothed time of one detection, ms (null before the first frames). */
   detectMs: number | null;
+  /** The AI runs in its own thread (vision/worker). */
+  threaded?: boolean;
 }
 
 export function visionFps(i: VisionBudgetInput): number {
@@ -38,7 +42,7 @@ export function visionFps(i: VisionBudgetInput): number {
   if (i.batterySaver) fps = Math.min(fps, VISION_FPS.scanning);
   // A phone that cannot keep up (slow chip, or throttling once it is hot): fewer frames instead of a laggy HUD.
   if (i.detectMs !== null && i.detectMs > 0) {
-    fps = Math.min(fps, Math.max(VISION_FPS.floor, Math.floor((1000 * FRAME_SHARE) / i.detectMs)));
+    fps = Math.min(fps, Math.max(VISION_FPS.floor, Math.floor((1000 * (i.threaded === false ? SHARE_ON_PAGE : SHARE)) / i.detectMs)));
   }
   return fps;
 }

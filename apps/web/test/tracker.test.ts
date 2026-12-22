@@ -21,11 +21,29 @@ describe("PersonTracker", () => {
     const [p, ...rest] = t.persons(60);
     expect(rest).toEqual([]);
     expect(p!.landmarks).toHaveLength(33);
-    // The pose is lost (phone in front of the face): the body box takes over under the same id.
-    t.update("body", [body(box(0.42))], 400);
+    // The pose is lost (phone in front of the face): its last shape follows the body box under the same id.
+    t.update("body", [body(box(0.42, 0.17, 0.2, 0.66))], 400);
     const [q] = t.persons(400);
     expect(q!.trackId).toBe(p!.trackId);
-    expect(q!.parts).toBeDefined();
+    expect(q!.landmarks).toHaveLength(33);
+    expect(q!.bbox.x - p!.bbox.x).toBeCloseTo(0.01, 1);
+    // Much later that shape says nothing any more: the zones come from the box.
+    for (let at = 700; at <= 2200; at += 300) t.update("body", [body(box(0.42, 0.17, 0.2, 0.66))], at);
+    expect(t.persons(2200)[0]!.parts).toBeDefined();
+  });
+
+  it("moves the shape along when a runner's skeleton breaks", () => {
+    const t = new PersonTracker();
+    const at = (ms: number) => box(0.2 + (ms / 100) * 0.03);
+    t.update("body", [body(at(0))], 0);
+    for (let ms = 50; ms <= 450; ms += 50) t.update("pose", [pose(at(ms))], ms);
+    // Only half a skeleton is found where the runner is now; the last body box is half a second old.
+    const now = at(500);
+    t.update("pose", [pose({ x: now.x + 0.045, y: 0.35, w: 0.11, h: 0.3 })], 500);
+    const [p, ...rest] = t.persons(500);
+    expect(rest).toEqual([]);
+    expect(p!.parts).toBeDefined(); // the shape of the body box...
+    expect(Math.abs(p!.bbox.x - now.x)).toBeLessThan(0.03); // ...where the runner is, not at 0.2 where it was seen
   });
 
   it("keeps a person through a short gap, moved along, then lets go", () => {

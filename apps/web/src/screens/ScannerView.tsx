@@ -6,14 +6,13 @@ import { keepAwake } from "../game/feedback.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError } from "../net/useGame.js";
 import { IconClose } from "../ui/Icons.js";
-import { cropPerson } from "../vision/crop.js";
 import { loadVision, type VisionKit } from "../vision/runtime.js";
 import type { Person } from "../vision/types.js";
 import { coverTransform } from "../vision/zones.js";
 
 const t = vi.scan;
 const TARGET_FPS = 15;
-const GOOD = "#ffc61a";
+const GOOD = "#ffd21a";
 const NOT_YET = "#ffffff";
 
 /** Landmark pairs drawn as the skeleton (BlazePose indices): arms, torso, legs. */
@@ -64,7 +63,7 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     const kit = kitRef.current;
     if (!kit) return;
     setPhase("sending");
-    const err = await propsRef.current.submit(collectorRef.current.samples, kit.embedder.version);
+    const err = await propsRef.current.submit(collectorRef.current.samples, kit.embedderVersion);
     if (err) {
       setError(vi.errors[err] ?? t.failed);
       setPhase("error");
@@ -144,8 +143,8 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     let last = 0;
     let busy = false;
     let shownGuidance: ScanGuidance | null = null;
-    const tick = (now: number) => {
-      rafRef.current = requestAnimationFrame(tick);
+    const tick = async (now: number) => {
+      rafRef.current = requestAnimationFrame((n) => void tick(n));
       const video = videoRef.current;
       const kit = kitRef.current;
       if (busy || !video || !kit || video.readyState < 2) return;
@@ -153,17 +152,18 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
       last = now;
       busy = true;
       try {
-        const { persons } = kit.detector.detect(video, now);
+        const { persons } = await kit.look(video);
         const { guidance: g, target } = assessFrame(persons);
         const collector = collectorRef.current;
         const good = g === "hold";
         if (good && target && collector.wants(now)) {
-          const vector = kit.embedder.embed(cropPerson(video, target));
-          if (vector instanceof Float32Array) {
+          const vector = await kit.embed(target);
+          if (vector && !collector.done) {
             collector.add(vector, now);
             setCount(collector.samples.length);
           }
         }
+        if (kitRef.current !== kit || !videoRef.current) return; // closed meanwhile
         draw(persons, target, good, now);
         if (g !== shownGuidance) {
           shownGuidance = g;
@@ -179,7 +179,7 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
         busy = false;
       }
     };
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame((n) => void tick(n));
   }, [draw, send]);
 
   // The phone is held up for a while here: keep the screen on (no-op without the Wake Lock API).
@@ -204,6 +204,7 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     })();
     return () => {
       alive = false;
+      kitRef.current = null;
       stopLoop();
       stopCamera(stream, video);
     };

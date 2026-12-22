@@ -1,3 +1,4 @@
+import { makeSurface, sizeOf, type Frame, type Surface } from "./surface.js";
 import type { Person, Rect } from "./types.js";
 import { legsBox, torsoBox } from "./zones.js";
 
@@ -5,34 +6,19 @@ import { legsBox, torsoBox } from "./zones.js";
 export const CROP_W = 128;
 export const CROP_H = 256;
 
-export interface Crop {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
+export interface Crop extends Surface {
   /** Clothing regions in crop pixel coordinates (upper torso, lower torso, legs). */
   regions: Rect[];
 }
 
-let shared: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
-
-function surface() {
-  if (!shared) {
-    const canvas = document.createElement("canvas");
-    canvas.width = CROP_W;
-    canvas.height = CROP_H;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("2d canvas unavailable");
-    shared = { canvas, ctx };
-  }
-  return shared;
-}
+let shared: Surface | null = null;
 
 /** Draws the person's box (stretched) into the shared crop canvas. Not re-entrant: use the result immediately. */
-export function cropPerson(video: HTMLVideoElement, person: Person): Crop {
-  const { canvas, ctx } = surface();
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
+export function cropPerson(frame: Frame, person: Person): Crop {
+  const { canvas, ctx } = (shared ??= makeSurface(CROP_W, CROP_H, { willReadFrequently: true }));
+  const { w: vw, h: vh } = sizeOf(frame);
   const b = person.bbox;
-  ctx.drawImage(video, b.x * vw, b.y * vh, b.w * vw, b.h * vh, 0, 0, CROP_W, CROP_H);
+  ctx.drawImage(frame, b.x * vw, b.y * vh, b.w * vw, b.h * vh, 0, 0, CROP_W, CROP_H);
 
   const toCrop = (r: Rect | null): Rect | null =>
     r && { x: ((r.x - b.x) / b.w) * CROP_W, y: ((r.y - b.y) / b.h) * CROP_H, w: (r.w / b.w) * CROP_W, h: (r.h / b.h) * CROP_H };

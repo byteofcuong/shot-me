@@ -81,15 +81,15 @@ describe("firing", () => {
         data: expect.objectContaining({
           shooterId: "p1",
           targetId: "p2",
-          damage: 44,
+          damage: WEAPONS.pistol.damage * 2,
           absorbed: 0,
           hitZone: "head",
-          hp: 56,
+          hp: MAX_HP - WEAPONS.pistol.damage * 2,
         }),
       },
     ]);
     expect(r.ammo).toEqual({ weaponId: "pistol", ammo: WEAPONS.pistol.magazine - 1, reloadEndsAt: null });
-    expect(toSnapshot(next, LIVE).players.find((p) => p.playerId === "p2")!.vitals.hp).toBe(56);
+    expect(toSnapshot(next, LIVE).players.find((p) => p.playerId === "p2")!.vitals.hp).toBe(MAX_HP - WEAPONS.pistol.damage * 2);
   });
 
   it("a miss costs a round, tells only the shooter, and is not broadcast", () => {
@@ -100,6 +100,13 @@ describe("firing", () => {
       { name: "ShotRejected", data: expect.objectContaining({ reason: "no-target" }), to: "p1" },
     ]);
     expect(r.ammo!.ammo).toBe(WEAPONS.pistol.magazine - 1);
+  });
+
+  it("does not count an appearance without a body part: the bullet passed beside them (I19)", () => {
+    const { room, ctx } = liveRoom();
+    const r = fireShot(room, "p1", shot(2, { hitZone: null }), ctx, LIVE);
+    expect(r.ok && r.combat[0]).toMatchObject({ name: "ShotRejected", data: { reason: "no-target" } });
+    expect(player(ok(r), "p2").hp).toBe(MAX_HP);
   });
 
   it("refuses to damage a teammate (I3)", () => {
@@ -151,7 +158,7 @@ describe("firing", () => {
       return accepted;
     };
     expect(volley(5)).toBe(5);
-    expect(volley(32)).toBeLessThan(20);
+    expect(volley(32)).toBeLessThanOrEqual(Math.floor(SHOT_BURST_MS / step) + 1);
   });
 
   it("accepts two shots of a slow gun that a stall delivered together (I17)", () => {
@@ -252,19 +259,21 @@ describe("damage (I24)", () => {
   });
 
   it("a vest takes half of body damage until it breaks, and nothing of head damage", () => {
-    expect(damageTo({ vest: 50, helmet: false }, WEAPONS.rifle, "torso", null)).toEqual({ damage: 26, absorbed: 13 });
-    expect(damageTo({ vest: 5, helmet: false }, WEAPONS.rifle, "torso", null)).toEqual({ damage: 26, absorbed: 5 });
-    expect(damageTo({ vest: 50, helmet: false }, WEAPONS.rifle, "head", null)).toEqual({ damage: 52, absorbed: 0 });
-    expect(damageTo({ vest: 50, helmet: true }, WEAPONS.rifle, "head", null)).toEqual({ damage: 34, absorbed: 0 });
+    const gun = { ...WEAPONS.rifle, damage: 26 };
+    expect(damageTo({ vest: 50, helmet: false }, gun, "torso", null)).toEqual({ damage: 26, absorbed: 13 });
+    expect(damageTo({ vest: 5, helmet: false }, gun, "torso", null)).toEqual({ damage: 26, absorbed: 5 });
+    expect(damageTo({ vest: 50, helmet: false }, gun, "head", null)).toEqual({ damage: 52, absorbed: 0 });
+    expect(damageTo({ vest: 50, helmet: true }, gun, "head", null)).toEqual({ damage: 34, absorbed: 0 });
   });
 
   it("wears the vest down and reports when it breaks", () => {
     const { room: base, ctx } = liveRoom(2);
     const room = patch(base, "p2", { vest: 10 });
+    const { damage } = WEAPONS.pistol;
     const r = fireShot(room, "p1", shot(2), ctx, LIVE);
-    expect(r.ok && r.combat[0]).toMatchObject({ data: { damage: 22, absorbed: 10, vestBroken: true, hp: 88 } });
-    expect(player(ok(r), "p2")).toMatchObject({ vest: 0, hp: 88 });
-    expect(player(ok(r), "p1").damage).toBe(22);
+    expect(r.ok && r.combat[0]).toMatchObject({ data: { damage, absorbed: 10, vestBroken: true, hp: MAX_HP - damage + 10 } });
+    expect(player(ok(r), "p2")).toMatchObject({ vest: 0, hp: MAX_HP - damage + 10 });
+    expect(player(ok(r), "p1").damage).toBe(damage);
   });
 });
 

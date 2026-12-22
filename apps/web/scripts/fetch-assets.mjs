@@ -39,7 +39,7 @@ async function copyDir(src, dst, filter) {
 // Workspace packages are symlinked under node_modules; their package.json may not be in "exports".
 const pkgDir = (name) => join(root, "node_modules", name);
 const mpWasm = join(pkgDir("@mediapipe/tasks-vision"), "wasm");
-await copyDir(mpWasm, join(pub, "mediapipe", "wasm"), (f) => f.startsWith("vision_wasm_internal."));
+await copyDir(mpWasm, join(pub, "mediapipe", "wasm"), (f) => f.startsWith("vision_wasm_module_internal."));
 
 // onnxruntime-web wasm is emitted by Vite from the package itself (lazy-loaded only when OSNet is deployed).
 

@@ -12,7 +12,8 @@ import {
   type WeaponId,
 } from "./constants.js";
 import type { RejectReason } from "./fusion.js";
-import type { GeoPose, HitZone, TeamId } from "./types.js";
+import type { Embedding, GeoPose, HitZone, TeamId } from "./types.js";
+import { unpackEmbedding } from "./vector.js";
 
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O: easy to read aloud
 export const ROOM_CODE_LENGTH = 4;
@@ -130,6 +131,20 @@ export const GeoPoseUpdateSchema = GeoPoseSchema;
 const Unit = z.number().min(0).max(1);
 export const BBoxSchema = z.object({ x: Unit, y: Unit, w: Unit, h: Unit });
 
+/** `packEmbedding` text. Number lists are still read: a phone with the previous version of the app sends those. */
+const ShotEmbeddingSchema = z.union([
+  z.array(z.number()).min(EMBEDDING_MIN_DIM).max(EMBEDDING_MAX_DIM),
+  z
+    .string()
+    .max(Math.ceil(EMBEDDING_MAX_DIM / 3) * 4)
+    .transform((s, ctx): Embedding => {
+      const v = unpackEmbedding(s);
+      if (v && v.length >= EMBEDDING_MIN_DIM && v.length <= EMBEDDING_MAX_DIM) return v;
+      ctx.addIssue({ code: "custom", message: "not a packed embedding" });
+      return z.NEVER;
+    }),
+]);
+
 /**
  * One trigger pull. `targetEmbedding`, `bbox` and `hitZone` describe the person in the crosshair and are all
  * null when there was nobody: the shot still costs ammo. `t` is the shooter's estimate of server time.
@@ -139,13 +154,15 @@ export const ShotClaimSchema = z.object({
   shotId: z.string().min(8).max(40),
   weaponId: WeaponIdSchema,
   t: z.number(),
-  targetEmbedding: z.array(z.number()).min(EMBEDDING_MIN_DIM).max(EMBEDDING_MAX_DIM).nullable(),
+  targetEmbedding: ShotEmbeddingSchema.nullable(),
   bbox: BBoxSchema.nullable(),
   hitZone: HitZoneSchema.nullable(),
   geoPose: GeoPoseSchema.nullable(),
   tagId: TagIdSchema.nullable().default(null),
 });
 export type ShotClaim = z.infer<typeof ShotClaimSchema>;
+/** As the phone sends it, before validation. */
+export type ShotClaimInput = z.input<typeof ShotClaimSchema>;
 
 export const ReloadSchema = z.object({ weaponId: WeaponIdSchema });
 export type Reload = z.infer<typeof ReloadSchema>;
@@ -339,7 +356,7 @@ export interface ClientToServerEvents {
   TagScanned: (msg: TagScanned, ack: (res: Ack) => void) => void;
   ReturnToLobby: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
   GeoPoseUpdate: (msg: GeoPose, ack?: (res: Ack) => void) => void;
-  ShotClaim: (msg: ShotClaim, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
+  ShotClaim: (msg: ShotClaimInput, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
   Reload: (msg: Reload, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
   BuyItem: (msg: BuyItem, ack: (res: Ack) => void) => void;
   UseMedkit: (msg: Record<string, never>, ack: (res: Ack) => void) => void;

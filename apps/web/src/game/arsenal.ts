@@ -37,18 +37,13 @@ export function reconcile(local: AmmoState, server: AmmoState, inFlight: number)
   return { ...server, ammo: Math.max(0, server.ammo - inFlight) };
 }
 
-export type Trigger = "fire" | "empty" | "reloading" | "cooldown";
+export type Trigger = "fire" | "empty" | "reloading";
 
-/**
- * May the trigger fire now? The local cooldown is the full fire rate; the server tolerates a bit faster
- * (FIRE_RATE_TOLERANCE) to absorb clock noise, so a shot allowed here is never refused for rate.
- */
-export function trigger(a: AmmoState, lastShotAt: number | undefined, now: number): Trigger {
+/** Is there a round to fire now? The fire rate is game/fireClock's business. */
+export function trigger(a: AmmoState, now: number): Trigger {
   const s = settle(a, now);
   if (s.reloadEndsAt !== null) return "reloading";
-  if (s.ammo <= 0) return "empty";
-  if (lastShotAt !== undefined && now - lastShotAt < WEAPONS[a.weaponId].fireRateMs) return "cooldown";
-  return "fire";
+  return s.ammo > 0 ? "fire" : "empty";
 }
 
 /** One round spent; the last one starts the automatic reload (I18). */

@@ -105,7 +105,7 @@ export class Viewmodel {
     private readonly team: number,
   ) {
     this.renderer = gunRenderer(canvas);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.setRatio(1.5);
     this.disposeLight = lightScene(this.renderer, this.scene);
     this.scene.add(this.rig, this.flashLight);
 
@@ -127,6 +127,11 @@ export class Viewmodel {
     for (let i = 0; i < 10; i++) this.cases.push(this.pooled(new THREE.Mesh(caseShape, brass)));
     const smoke = new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, opacity: 0 });
     for (let i = 0; i < 8; i++) this.puffs.push(this.pooled(new THREE.Sprite(smoke.clone())));
+  }
+
+  /** Sharpness of the picture: at most `max` device pixels per CSS pixel. */
+  setRatio(max: number): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, max));
   }
 
   private pooled<T extends THREE.Object3D>(o: T): T {

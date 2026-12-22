@@ -31,6 +31,13 @@ export interface Person {
   landmarks: Landmark[];
   bbox: Rect;
   parts?: BodyParts;
+  /** Frame width / height: turns x and y into the same unit. */
+  aspect?: number;
+  /**
+   * Safe to shoot at: the body detector agrees that this is a person, and they were seen on this frame or the one
+   * before. Marks may show less certain people, bullets never hit them. Set by the tracker.
+   */
+  solid?: boolean;
   /** Stable across frames while the tracker follows this person. */
   trackId?: number;
 }

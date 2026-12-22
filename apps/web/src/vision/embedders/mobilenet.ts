@@ -1,6 +1,6 @@
 import { ImageEmbedder } from "@mediapipe/tasks-vision";
 import { l2normalize } from "@shot-me/shared";
-import { ASSETS, visionFileset, type Delegate } from "../assets.js";
+import { ASSETS, modelCanvas, visionFileset, type Delegate } from "../assets.js";
 import type { Embedder } from "./types.js";
 
 /** Generic image embedding (MobileNetV3 small, ImageNet). Not trained for re-ID; a baseline. */
@@ -8,6 +8,7 @@ export async function createMobilenetEmbedder(delegate: Delegate): Promise<Embed
   const fs = await visionFileset();
   const make = (d: Delegate) =>
     ImageEmbedder.createFromOptions(fs, {
+      canvas: modelCanvas(),
       baseOptions: { modelAssetPath: ASSETS.mobilenetModel, delegate: d },
       runningMode: "IMAGE",
       l2Normalize: true,

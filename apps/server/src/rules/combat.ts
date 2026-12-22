@@ -236,7 +236,8 @@ function decideAppearance(
   maxRangeM: number,
   now: number,
 ): Decision {
-  if (claim.targetEmbedding === null) return { kind: "reject", reason: "no-target" };
+  // No body part means the bullet passed beside the person: an appearance alone is not a hit.
+  if (claim.targetEmbedding === null || claim.hitZone === null) return { kind: "reject", reason: "no-target" };
   if (room.embeddingDim !== null && claim.targetEmbedding.length !== room.embeddingDim)
     return { kind: "reject", reason: "low-confidence" };
   // The only range check left when GPS is unusable.

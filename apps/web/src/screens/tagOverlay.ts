@@ -1,7 +1,7 @@
 import type { Point } from "../vision/types.js";
 import type { Tag } from "../vision/tags/types.js";
 
-const SIGNAL = "#ffc61a";
+const SIGNAL = "#ffd21a";
 
 /**
  * Outlines one tag on the HUD canvas with its `#id` (or `label`, or none for `label = null`); `focus` = the tag
@@ -44,7 +44,7 @@ export function drawTag(
   if (typeof ctx.roundRect === "function") ctx.roundRect(cx - w / 2, y, w, 20, 4);
   else ctx.rect(cx - w / 2, y, w, 20);
   ctx.fill();
-  ctx.fillStyle = focus ? "#14182b" : "#fff";
+  ctx.fillStyle = focus ? "#0d0716" : "#fff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, cx, y + 10.5);

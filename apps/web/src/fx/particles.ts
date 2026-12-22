@@ -35,10 +35,10 @@ export class Particles {
       const v = 140 + Math.random() * (head ? 420 : 280);
       this.add({
         kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
-        life: 0.22 + Math.random() * 0.22, color: head ? "#ffc61a" : "#ffffff", size: 2 + Math.random() * 2,
+        life: 0.22 + Math.random() * 0.22, color: head ? "#ffd21a" : "#ffffff", size: 2 + Math.random() * 2,
       });
     }
-    this.add({ kind: "ring", x, y, life: 0.22, color: head ? "#ffc61a" : "#ffffff", size: head ? 46 : 30 });
+    this.add({ kind: "ring", x, y, life: 0.22, color: head ? "#ffd21a" : "#ffffff", size: head ? 46 : 30 });
   }
 
   /** The victim breaks up into shards of their team colour. */
@@ -48,7 +48,7 @@ export class Particles {
       const v = 120 + Math.random() * 620;
       this.add({
         kind: "shard", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160,
-        life: 0.5 + Math.random() * 0.5, color: i % 4 === 0 ? "#ffffff" : i % 4 === 1 ? "#ffc61a" : color,
+        life: 0.5 + Math.random() * 0.5, color: i % 4 === 0 ? "#ffffff" : i % 4 === 1 ? "#ffd21a" : color,
         size: 5 + Math.random() * 11, spin: (Math.random() - 0.5) * 22,
       });
     }
@@ -59,7 +59,7 @@ export class Particles {
   step(dtMs: number): void {
     if (this.list.length === 0 && !this.dirty) return;
     const { canvas } = this;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);

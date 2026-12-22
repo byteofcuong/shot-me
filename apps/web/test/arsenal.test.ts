@@ -3,20 +3,19 @@ import { describe, expect, it } from "vitest";
 import { arsenalOf, full, fullArsenal, newShotId, reconcile, reloadProgress, settle, spend, startReload, trigger } from "../src/game/arsenal.js";
 
 describe("arsenal", () => {
-  it("fires, then waits for the fire rate", () => {
+  it("fires while there are rounds and spends one each time", () => {
     const a = full("pistol");
-    expect(trigger(a, undefined, 1000)).toBe("fire");
+    expect(trigger(a, 1000)).toBe("fire");
     const b = spend(a, 1000);
     expect(b.ammo).toBe(WEAPONS.pistol.magazine - 1);
-    expect(trigger(b, 1000, 1000 + WEAPONS.pistol.fireRateMs - 1)).toBe("cooldown");
-    expect(trigger(b, 1000, 1000 + WEAPONS.pistol.fireRateMs)).toBe("fire");
+    expect(trigger({ ...b, ammo: 0 }, 1001)).toBe("empty");
   });
 
   it("starts reloading on the last round and refills when it ends", () => {
     const last = { ...full("sniper"), ammo: 1 };
     const empty = spend(last, 5000);
     expect(empty).toMatchObject({ ammo: 0, reloadEndsAt: 5000 + WEAPONS.sniper.reloadMs });
-    expect(trigger(empty, 5000, 6000)).toBe("reloading");
+    expect(trigger(empty, 6000)).toBe("reloading");
     expect(reloadProgress(empty, 5000 + WEAPONS.sniper.reloadMs / 2)).toBeCloseTo(0.5);
     expect(settle(empty, 5000 + WEAPONS.sniper.reloadMs)).toEqual(full("sniper"));
   });

@@ -1,15 +1,17 @@
 import {
   WEAPONS,
+  packEmbedding,
   type AmmoState,
   type HitZone,
   type Loadout,
-  type ShotClaim,
+  type ShotClaimInput,
   type WeaponId,
 } from "@shot-me/shared";
 import { attachCamera, requestCamera, stopCamera } from "../../camera/camera.js";
 import type { Particles } from "../../fx/particles.js";
 import type { Viewmodel } from "../../fx/viewmodel.js";
 import { AimModel, aimPoint, type Offset } from "../../game/aim.js";
+import { FireClock } from "../../game/fireClock.js";
 import {
   arsenalOf,
   carried,
@@ -24,30 +26,36 @@ import {
   type Arsenal,
 } from "../../game/arsenal.js";
 import { buzz } from "../../game/feedback.js";
-import { compactEmbedding } from "../../game/scanSession.js";
 import { sfx } from "../../game/sfx.js";
 import { FrameMeter, visionFps } from "../../game/visionBudget.js";
 import type { ActionError, AmmoResult } from "../../net/useGame.js";
 import { batterySaver, watchBattery, type BatteryStatus } from "../../sensors/battery.js";
 import { GeoSensors } from "../../sensors/geo.js";
 import { AppearanceMemory } from "../../vision/appearance.js";
-import { cropPerson } from "../../vision/crop.js";
 import { loadVision, type VisionKit } from "../../vision/runtime.js";
 import { pickTag, type AimedTag } from "../../vision/tags/pick.js";
 import { TagReader } from "../../vision/tags/reader.js";
 import type { Tag } from "../../vision/tags/types.js";
+import { Timeline } from "../../vision/timeline.js";
 import type { Person, Point } from "../../vision/types.js";
-import { coverTransform, findAimed, hitZoneAt } from "../../vision/zones.js";
-import { drawTargets } from "./targets.js";
+import { coverTransform, findAimed, findNear, hitZoneAt } from "../../vision/zones.js";
+import { TargetMarks, drawTags } from "./targets.js";
 
 /** The picture is always drawn a little larger than the screen, so recoil can move it without showing an edge. */
 const OVERSCAN = 1.12;
-/** People found this recently are good enough to shoot at; older than this, the shot looks again. */
-const FRESH_DETECTION_MS = 150;
-/** A shotgun's pellets forgive a near miss (share of the frame width). */
-const AIM_TOLERANCE = { bullet: 0.01, pellets: 0.03 };
+/** Room for a hand that shakes and a box that lags, in frame heights (about 5 cm at 10 m); pellets spread out. */
+const AIM_TOLERANCE = { bullet: 0.004, pellets: 0.008 };
 /** From this far into the scope the gun is out of view and the scope picture takes over. */
 const SCOPE_AT = 0.92;
+/** A shot is judged once a look taken after it is in; a phone that takes longer than this gets a guess. */
+const LOOK_WAIT_MS = 600;
+/** The guess needs a look that is not older than this. */
+const STALE_LOOK_MS = 350;
+/** After a shot the next look comes sooner, but never closer than this. */
+const HURRY_MS = 35;
+/** Gun picture sharpness, stepped down when the phone cannot keep up. */
+const GUN_RATIOS = [1.5, 1.1, 0.8];
+const SLOW_FRAME_MS = 25;
 /** Recognising the target must not hold a shot (and those queued behind it) longer than this. */
 const TAG_WAIT_MS = 300;
 const EMBED_WAIT_MS = 1000;
@@ -63,7 +71,10 @@ export const NO_AIM: Aim = { locked: false, zone: null, tagId: null };
 export interface EngineElements {
   video: HTMLVideoElement;
   view: HTMLElement;
-  targets: HTMLCanvasElement;
+  /** Holds the marks over people. */
+  marks: HTMLElement;
+  /** apriltag mode: tag outlines. */
+  tags: HTMLCanvasElement;
   gun: HTMLCanvasElement;
   crosshair: HTMLElement;
 }
@@ -80,7 +91,7 @@ export interface EngineRules {
 
 export interface EngineHost {
   serverNow(): number;
-  fire(claim: ShotClaim): Promise<AmmoResult>;
+  fire(claim: ShotClaimInput): Promise<AmmoResult>;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
   onArsenal(arsenal: Arsenal): void;
   onWeapon(weapon: WeaponId): void;
@@ -111,27 +122,32 @@ export class CombatEngine {
   private tags: Tag[] = [];
   private raf = 0;
   private lastFrame = 0;
-  private ts = 0;
   private stopped = false;
 
-  private persons: Person[] = [];
-  private detectedAt = -Infinity;
+  private readonly timeline = new Timeline();
+  private readonly marks: TargetMarks;
+  private looking = false;
+  private hurry = false;
+  private lookWaiters: { at: number; done: () => void }[] = [];
   private lastVision = 0;
   private lastPersonAt = -Infinity;
-  private embedding = false;
   private shown: Aim = NO_AIM;
   private scoped = false;
 
   private arsenal: Arsenal = {};
   private loadout: Loadout | null = null;
   private weapon: WeaponId = "pistol";
-  private held = false;
-  private pulled = false;
-  private readonly lastShot: Partial<Record<WeaponId, number>> = {};
+  private readonly clock = new FireClock();
   /** Settles once everything before it has been handed to the network. */
   private outbox: Promise<unknown> = Promise.resolve();
   private readonly inFlight: Partial<Record<WeaponId, number>> = {};
   private busyUntil = 0;
+
+  /** Size of the view: reading it from the page on every frame would force a layout each time. */
+  private size = { w: 0, h: 0 };
+  private readonly watchSize: ResizeObserver;
+  private lastStyle = "";
+  private pace = { ms: 16, frames: 0, step: 0 };
 
   constructor(
     private readonly el: EngineElements,
@@ -139,6 +155,10 @@ export class CombatEngine {
     private readonly particles: Particles,
   ) {
     this.stopBattery = watchBattery((b) => (this.battery = b));
+    this.marks = new TargetMarks(el.marks);
+    this.watchSize = new ResizeObserver(() => (this.size = { w: el.view.clientWidth, h: el.view.clientHeight }));
+    this.watchSize.observe(el.view);
+    this.size = { w: el.view.clientWidth, h: el.view.clientHeight };
   }
 
   // ---- start and stop ------------------------------------------------------------------------------------------
@@ -174,6 +194,7 @@ export class CombatEngine {
       const { Viewmodel } = await import("../../fx/viewmodel.js");
       if (this.stopped) return;
       this.gun = new Viewmodel(this.el.gun, team);
+      this.gun.setRatio(GUN_RATIOS[this.pace.step]!);
       this.gun.equip(this.weapon);
     } catch (e) {
       console.warn("gun view unavailable", e);
@@ -184,6 +205,7 @@ export class CombatEngine {
     this.stopped = true;
     cancelAnimationFrame(this.raf);
     this.stopBattery();
+    this.watchSize.disconnect();
     this.sensors.stop();
     this.reader?.close();
     this.gun?.dispose();
@@ -210,7 +232,7 @@ export class CombatEngine {
   /** New life or new round: full magazines, calm hands. */
   refill(): void {
     if (this.loadout) this.setArsenal(fullArsenal(this.loadout));
-    for (const w of Object.keys(this.lastShot) as WeaponId[]) delete this.lastShot[w];
+    this.clock.reset();
     this.busyUntil = 0;
     this.setAds(false);
     this.aim.reset();
@@ -243,17 +265,27 @@ export class CombatEngine {
 
   /** Fires at once: a quick tap can be over before the next frame. */
   press(): void {
-    this.held = true;
-    this.pulled = false;
-    if (this.canShoot(performance.now())) this.pull();
+    const now = performance.now();
+    this.clock.press(now);
+    this.shootDue(now);
+  }
+
+  release(): void {
+    this.clock.release();
   }
 
   private canShoot(now: number): boolean {
     return this.rules.live && !this.rules.dead && now >= this.busyUntil;
   }
 
-  release(): void {
-    this.held = false;
+  /** Every round due by now, usually none or one. */
+  private shootDue(now: number): void {
+    const w = this.weapon;
+    const spec = WEAPONS[w];
+    while (this.canShoot(now)) {
+      const at = this.clock.next(w, spec.fireRateMs, spec.auto, now);
+      if (at === null || !this.pull(at)) return;
+    }
   }
 
   setAds(on: boolean): void {
@@ -304,19 +336,26 @@ export class CombatEngine {
     const { rules, gun } = this;
     const w = WEAPONS[this.weapon];
     if (!rules.live || rules.dead) {
-      this.held = false;
+      this.clock.stop();
       if (this.aim.aiming) this.setAds(false);
     }
-    if (this.held && this.canShoot(now) && (w.auto || !this.pulled)) this.pull();
+    this.shootDue(now);
     this.aim.step(dt);
+    this.keepPace(dt);
 
     // The picture moves under a crosshair that stays put: recoil really turns the aim (game/aim).
-    const h = this.el.view.clientHeight;
-    const px = h / 100;
+    const px = this.size.h / 100;
     const { kick } = this.aim;
-    this.el.view.style.transform = `translate3d(${-kick.x * px}px, ${-kick.y * px}px, 0) scale(${this.zoom()})`;
-    this.el.crosshair.style.setProperty("--gap", `${(this.aim.spread(w) * px).toFixed(1)}px`);
-    this.el.crosshair.style.setProperty("--ads", this.aim.ads.toFixed(2));
+    const zoom = this.zoom();
+    const move = `translate3d(${(-kick.x * px).toFixed(2)}px, ${(-kick.y * px).toFixed(2)}px, 0) scale(${zoom.toFixed(4)})`;
+    const gap = `${(this.aim.spread(w) * px).toFixed(1)}px`;
+    const style = `${move}|${gap}|${this.aim.ads}`;
+    if (style !== this.lastStyle) {
+      this.lastStyle = style;
+      this.el.view.style.transform = move;
+      this.el.crosshair.style.setProperty("--gap", gap);
+      this.el.crosshair.style.setProperty("--ads", this.aim.ads.toFixed(2));
+    }
     const scoped = w.zoom >= 2 && this.aim.ads > SCOPE_AT;
     if (scoped !== this.scoped) this.host.onScope((this.scoped = scoped));
 
@@ -329,7 +368,19 @@ export class CombatEngine {
       gun.frame(dt, now);
     }
     this.particles.step(dt);
-    this.look(now);
+    void this.look(now);
+    this.mark(now, zoom);
+  }
+
+  /** A phone that cannot draw smoothly gets a coarser gun before it gets a jerky picture. */
+  private keepPace(dt: number): void {
+    const { pace } = this;
+    if (dt > 250) return; // the tab was away
+    pace.ms += 0.03 * (dt - pace.ms);
+    if (++pace.frames < 120 || pace.ms < SLOW_FRAME_MS || pace.step >= GUN_RATIOS.length - 1) return;
+    pace.frames = 0;
+    pace.step += 1;
+    this.gun?.setRatio(GUN_RATIOS[pace.step]!);
   }
 
   private zoom(): number {
@@ -338,118 +389,123 @@ export class CombatEngine {
 
   /** Where in the video frame a view offset points. */
   private point(o: Offset): Point {
-    const { video, view } = this.el;
+    const { video } = this.el;
     return aimPoint(o, {
       videoW: video.videoWidth,
       videoH: video.videoHeight,
-      viewW: view.clientWidth,
-      viewH: view.clientHeight,
+      viewW: this.size.w,
+      viewH: this.size.h,
       zoom: this.zoom(),
     });
   }
 
-  /** Runs the person detector when its turn comes and updates the target marks. */
-  private look(now: number): void {
+  /** Asks the AI for the next look when its turn comes. One at a time: a slow phone gets fewer, not later ones. */
+  private async look(now: number): Promise<void> {
     const { kit, rules } = this;
     const { video } = this.el;
-    if (!kit || video.readyState < 2) return;
+    if (!kit || this.looking || video.readyState < 2 || video.videoWidth === 0) return;
     const target = visionFps({
       live: rules.live,
       dead: rules.dead,
       sincePersonMs: now - this.lastPersonAt,
       batterySaver: batterySaver(this.battery),
       detectMs: this.meter.ms,
+      threaded: kit.threaded,
     });
-    if (now - this.lastVision < 1000 / target - 2) return;
+    if (now - this.lastVision < (this.hurry ? HURRY_MS : 1000 / target - 2)) return;
     this.lastVision = now;
+    this.looking = true;
+    this.hurry = false;
     try {
-      this.detect(kit);
+      const look = await kit.look(video);
+      if (this.stopped) return;
+      this.timeline.add(look);
+      this.meter.add(look.ms);
       this.stats.frames++;
       this.stats.target = target;
-      const at = this.point(this.aim.kick);
-      const i = findAimed(this.persons, at);
-      const person = this.persons[i];
-      let next: Aim = { locked: i >= 0, zone: person ? hitZoneAt(person, at) : null, tagId: null };
-      let aimedTag: AimedTag | null = null;
+      this.stats.persons = look.persons.length;
+      this.stats.model = look.model;
+      if (look.persons.length > 0) this.lastPersonAt = look.at;
+      const waiting = this.lookWaiters;
+      this.lookWaiters = waiting.filter((w) => w.at > look.at);
+      for (const w of waiting) if (w.at <= look.at) w.done();
       if (this.reader) {
-        // Tags are read off the main thread; the HUD uses the latest finished read (one frame behind at most).
+        // Tags are read off the main thread; the HUD uses the latest finished read.
         this.reader.read(video).then(
           (tags) => (this.tags = tags),
           () => (this.tags = []),
         );
-        aimedTag = pickTag(this.tags, this.persons, at);
-        next = aimedTag ? { locked: true, zone: aimedTag.hitZone, tagId: aimedTag.tag.id } : NO_AIM;
-      } else if (person?.trackId !== undefined && this.memory.wants(person.trackId, now)) {
-        this.remember(kit, person, now);
-      }
-      this.stats.parts = person?.parts !== undefined;
-      const { targets } = this.el;
-      const map = coverTransform(
-        video.videoWidth,
-        video.videoHeight,
-        targets.clientWidth,
-        targets.clientHeight,
-      );
-      const ownerOf = (tag: Tag) => (tag === aimedTag?.tag ? null : (rules.tagLabel(tag.id) ?? `#${tag.id}`));
-      drawTargets(
-        targets,
-        map,
-        this.persons,
-        i,
-        this.zoom(),
-        this.reader ? this.tags : [],
-        aimedTag?.tag ?? null,
-        ownerOf,
-      );
-      const { shown } = this;
-      if (next.zone !== shown.zone || next.tagId !== shown.tagId || next.locked !== shown.locked) {
-        this.host.onAim((this.shown = next));
-      }
+      } else await this.remember(kit, look.persons);
     } catch (e) {
-      console.error("aim frame failed", e);
+      if (!this.stopped) console.error("aim frame failed", e);
+    } finally {
+      this.looking = false;
     }
   }
 
-  private detect(kit: VisionKit): void {
-    const now = performance.now();
-    this.ts = Math.max(this.ts + 1, now); // the models need strictly growing timestamps
-    const { persons, model } = kit.detector.detect(this.el.video, this.ts);
-    this.meter.add(performance.now() - now);
-    this.persons = persons;
-    this.detectedAt = now;
-    this.stats.persons = persons.length;
-    this.stats.model = model;
-    if (persons.length > 0) this.lastPersonAt = now;
+  /** Learns what the person near the crosshair looks like before the trigger is pulled. */
+  private async remember(kit: VisionKit, persons: readonly Person[]): Promise<void> {
+    const person = persons[findNear(persons, this.point(this.aim.kick))];
+    if (person?.trackId === undefined || !this.memory.wants(person.trackId, performance.now())) return;
+    const v = await kit.embed(person);
+    if (v) this.memory.add(person.trackId, v, performance.now());
   }
 
-  /** Learns what the person in the crosshair looks like before the trigger is pulled. */
-  private remember(kit: VisionKit, person: Person, now: number): void {
-    if (this.embedding) return;
-    this.embedding = true;
-    Promise.resolve(kit.embedder.embed(cropPerson(this.el.video, person)))
-      .then((v) => this.memory.add(person.trackId!, v, now))
-      .catch((e: unknown) => console.error("embedding failed", e))
-      .finally(() => (this.embedding = false));
+  /** Resolves when a look taken after `at` is in, or after LOOK_WAIT_MS. */
+  private lookAfter(at: number): Promise<void> {
+    if (!this.kit || this.timeline.after(at)) return Promise.resolve();
+    this.hurry = true;
+    return new Promise((resolve) => {
+      const entry = { at, done: resolve };
+      this.lookWaiters.push(entry);
+      setTimeout(() => {
+        this.lookWaiters = this.lookWaiters.filter((w) => w !== entry);
+        resolve();
+      }, LOOK_WAIT_MS);
+    });
+  }
+
+  /** Marks over people and the state of the crosshair, on every frame: both move with the picture. */
+  private mark(now: number, zoom: number): void {
+    const { video } = this.el;
+    if (!this.kit || video.videoWidth === 0) return;
+    const at = this.point(this.aim.kick);
+    const persons = this.timeline.at(now);
+    const map = coverTransform(video.videoWidth, video.videoHeight, this.size.w, this.size.h);
+    const solid = persons.filter((p) => p.solid);
+    const aimed = solid[findAimed(solid, at, AIM_TOLERANCE.bullet)] ?? null;
+    let next: Aim = { locked: aimed !== null, zone: aimed && hitZoneAt(aimed, at, AIM_TOLERANCE.bullet), tagId: null };
+    if (this.reader) {
+      const picked: AimedTag | null = pickTag(this.tags, solid, at);
+      next = picked ? { locked: true, zone: picked.hitZone, tagId: picked.tag.id } : NO_AIM;
+      drawTags(this.el.tags, map, this.tags, picked?.tag ?? null, (tag) =>
+        tag === picked?.tag ? null : (this.rules.tagLabel(tag.id) ?? `#${tag.id}`),
+      );
+    }
+    this.marks.update(persons, aimed, map, zoom, this.size.h);
+    this.stats.parts = aimed?.parts !== undefined;
+    const { shown } = this;
+    if (next.zone !== shown.zone || next.tagId !== shown.tagId || next.locked !== shown.locked) {
+      this.host.onAim((this.shown = next));
+    }
   }
 
   // ---- shooting ------------------------------------------------------------------------------------------------
 
-  private pull(): void {
-    const { video } = this.el;
+  /** Fires the round that was due at `at` (performance.now()). False when there is none. */
+  private pull(at: number): boolean {
     const w = this.weapon;
     const spec = WEAPONS[w];
     const a = this.arsenal[w];
-    if (!a || video.videoWidth === 0) return;
-    const at = this.host.serverNow();
-    const check = trigger(a, this.lastShot[w], at);
-    if (check === "cooldown") return;
+    if (!a || this.el.video.videoWidth === 0) return false;
+    // Measured now, not at the start of the frame: a late frame would shift some shots and the server would refuse them.
+    const t = this.host.serverNow() - (performance.now() - at);
+    const check = trigger(a, t);
     if (check !== "fire") {
-      if (!this.pulled && check === "empty") sfx.empty();
-      this.pulled = true;
-      return;
+      this.clock.stop();
+      if (check === "empty") sfx.empty();
+      return false;
     }
-    this.pulled = true;
-    this.lastShot[w] = at;
 
     // Aim first (this very frame), then let the gun kick.
     const before = this.aim.kick;
@@ -460,20 +516,20 @@ export class CombatEngine {
     sfx.shot(w);
     buzz(spec.recoil > 3 ? 45 : 14);
     if (from && !this.scoped) {
-      const px = this.el.view.clientHeight / 100;
+      const px = this.size.h / 100;
       this.particles.tracer(from, {
-        x: this.el.view.clientWidth / 2 + (bullet.x - before.x) * px,
-        y: this.el.view.clientHeight / 2 + (bullet.y - before.y) * px,
+        x: this.size.w / 2 + (bullet.x - before.x) * px,
+        y: this.size.h / 2 + (bullet.y - before.y) * px,
       });
     }
-    const after = spend(settle(a, at), at);
+    const after = spend(settle(a, t), t);
     if (after.reloadEndsAt === null) this.put(after);
     else this.beginReload(after);
 
     this.inFlight[w] = (this.inFlight[w] ?? 0) + 1;
-    const geoPose = this.sensors.pose(at);
-    void this.inOrder(this.target(w, point), (target) =>
-      this.host.fire({ shotId: newShotId(), weaponId: w, t: at, ...target, geoPose }),
+    const geoPose = this.sensors.pose(t);
+    void this.inOrder(this.target(w, point, at), (target) =>
+      this.host.fire({ shotId: newShotId(), weaponId: w, t, ...target, geoPose }),
     ).then((res) => {
       this.inFlight[w] = Math.max(0, (this.inFlight[w] ?? 1) - 1);
       const local = this.arsenal[w];
@@ -483,51 +539,48 @@ export class CombatEngine {
         this.host.onShotError(res.error);
       }
     });
+    return true;
   }
 
-  /** Who is where the bullet went: zone + appearance (never the picture), or their tag number in apriltag mode. */
-  private async target(w: WeaponId, point: Point): Promise<ShotTarget> {
-    let target: ShotTarget = {
-      targetEmbedding: null,
-      bbox: null,
-      hitZone: null,
-      tagId: null,
-    };
-    const { kit, reader } = this;
-    const { video } = this.el;
+  /**
+   * Who was where the bullet went, at the moment it was fired: zone + appearance (never the picture), or their tag
+   * number in apriltag mode.
+   */
+  private async target(w: WeaponId, point: Point, at: number): Promise<ShotTarget> {
+    const none: ShotTarget = { targetEmbedding: null, bbox: null, hitZone: null, tagId: null };
+    const { kit, reader, timeline } = this;
+    if (!kit) return none;
     try {
-      if (kit) {
-        if (performance.now() - this.detectedAt > FRESH_DETECTION_MS) this.detect(kit);
-        const { persons } = this;
-        const i = findAimed(persons, point, w === "shotgun" ? AIM_TOLERANCE.pellets : AIM_TOLERANCE.bullet);
-        const p = persons[i];
-        if (reader) {
-          const picked = pickTag(
-            await withDeadline(reader.read(video), TAG_WAIT_MS, this.tags),
-            persons,
-            point,
-          );
-          if (picked) target = { ...target, hitZone: picked.hitZone, tagId: picked.tag.id };
-        } else if (p) {
-          const vector =
-            this.memory.get(p.trackId, performance.now()) ??
-            (await withDeadline(Promise.resolve(kit.embedder.embed(cropPerson(video, p))), EMBED_WAIT_MS, null));
-          if (vector) target = {
-            targetEmbedding: compactEmbedding(vector),
-            bbox: { x: unit(p.bbox.x), y: unit(p.bbox.y), w: unit(p.bbox.w), h: unit(p.bbox.h) },
-            hitZone: hitZoneAt(p, point),
-            tagId: null,
-          };
-        }
+      const reading = reader && withDeadline(reader.read(this.el.video), TAG_WAIT_MS, this.tags);
+      await this.lookAfter(at);
+      if (!timeline.last || at - timeline.last.at > STALE_LOOK_MS) return none;
+      const persons = timeline.at(at).filter((p) => p.solid);
+      if (reading) {
+        const picked = pickTag(await reading, persons, point);
+        return picked ? { ...none, hitZone: picked.hitZone, tagId: picked.tag.id } : none;
       }
+      const tolerance = w === "shotgun" ? AIM_TOLERANCE.pellets : AIM_TOLERANCE.bullet;
+      const p = persons[findAimed(persons, point, tolerance)];
+      if (!p) return none;
+      // The worker still holds the newest frame: describe them as they are on that one.
+      const newest = timeline.last.persons.find((q) => q.trackId === p.trackId) ?? p;
+      const vector =
+        this.memory.get(p.trackId, performance.now()) ?? (await withDeadline(kit.embed(newest), EMBED_WAIT_MS, null));
+      if (!vector) return none;
+      return {
+        targetEmbedding: packEmbedding(vector),
+        bbox: { x: unit(p.bbox.x), y: unit(p.bbox.y), w: unit(p.bbox.w), h: unit(p.bbox.h) },
+        hitZone: hitZoneAt(p, point, tolerance),
+        tagId: null,
+      };
     } catch (e) {
       console.error("shot vision failed", e);
+      return none;
     }
-    return target;
   }
 }
 
-type ShotTarget = Pick<ShotClaim, "targetEmbedding" | "bbox" | "hitZone" | "tagId">;
+type ShotTarget = Pick<ShotClaimInput, "targetEmbedding" | "bbox" | "hitZone" | "tagId">;
 
 const unit = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 1e4) / 1e4;
 

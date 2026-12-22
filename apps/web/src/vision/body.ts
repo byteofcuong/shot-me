@@ -1,6 +1,7 @@
 import { ObjectDetector } from "@mediapipe/tasks-vision";
-import { ASSETS, visionFileset, type Delegate } from "./assets.js";
+import { ASSETS, modelCanvas, visionFileset, type Delegate } from "./assets.js";
 import { cutByRoi, fromRoi, type Roi } from "./roi.js";
+import { makeSurface, sizeOf, type Frame } from "./surface.js";
 import type { Detected } from "./tracker.js";
 import { bodyPerson } from "./zones.js";
 
@@ -12,19 +13,15 @@ const MIN_SCORE = 0.32;
  * those the pose model cannot start on: that one looks for a face first (ADR 0007).
  */
 export class BodyDetector {
-  private readonly canvas = document.createElement("canvas");
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly surface = makeSurface(INPUT, INPUT);
 
-  private constructor(private readonly task: ObjectDetector) {
-    this.canvas.width = INPUT;
-    this.canvas.height = INPUT;
-    this.ctx = this.canvas.getContext("2d")!;
-  }
+  private constructor(private readonly task: ObjectDetector) {}
 
   static async create(delegate: Delegate): Promise<BodyDetector> {
     const fs = await visionFileset();
     const make = (d: Delegate) =>
       ObjectDetector.createFromOptions(fs, {
+        canvas: modelCanvas(),
         baseOptions: { modelAssetPath: ASSETS.bodyModel, delegate: d },
         runningMode: "IMAGE",
         categoryAllowlist: ["person"],
@@ -39,17 +36,18 @@ export class BodyDetector {
     }
   }
 
-  detect(video: HTMLVideoElement, roi: Roi): Detected[] {
-    const [vw, vh] = [video.videoWidth, video.videoHeight];
+  detect(frame: Frame, roi: Roi): Detected[] {
+    const { w: vw, h: vh } = sizeOf(frame);
+    const { canvas, ctx } = this.surface;
     const [rw, rh] = [roi.w * vw, roi.h * vh];
     // Letterbox: people keep their proportions.
     const k = INPUT / Math.max(rw, rh);
     const [w, h] = [rw * k, rh * k];
-    this.ctx.fillStyle = "#808080";
-    this.ctx.fillRect(0, 0, INPUT, INPUT);
-    this.ctx.drawImage(video, roi.x * vw, roi.y * vh, rw, rh, 0, 0, w, h);
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, INPUT, INPUT);
+    ctx.drawImage(frame, roi.x * vw, roi.y * vh, rw, rh, 0, 0, w, h);
     const out: Detected[] = [];
-    for (const d of this.task.detect(this.canvas).detections) {
+    for (const d of this.task.detect(canvas).detections) {
       const b = d.boundingBox;
       if (!b) continue;
       const inRoi = { x: b.originX / w, y: b.originY / h, w: b.width / w, h: b.height / h };

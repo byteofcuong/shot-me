@@ -10,12 +10,13 @@ import type {
   RoomSnapshot,
   ServerToClientEvents,
   ShopItemId,
-  ShotClaim,
+  ShotClaimInput,
   TeamId,
   WeaponId,
 } from "@shot-me/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { ClockSync } from "./clock.js";
 import { loadSession, saveSession, serverUrl } from "./session.js";
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -52,7 +53,7 @@ export interface Game {
   /** Listens to a combat event; returns the unsubscribe function. */
   on<E extends CombatEventName>(event: E, handler: CombatHandler<E>): () => void;
   /** Sends a ShotClaim; the server answers with this weapon's magazine (only the server decides Hit). */
-  fire(claim: ShotClaim): Promise<AmmoResult>;
+  fire(claim: ShotClaimInput): Promise<AmmoResult>;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
   /** Shop, only during `buying`. The new Loadout arrives as LoadoutChanged. */
   buyItem(itemId: ShopItemId): Promise<ActionError | null>;
@@ -103,6 +104,7 @@ export function useGame(): Game {
     void wake().then(() => {
       if (cancelled) return;
       setConnection("connecting");
+      const clock = new ClockSync();
       const socket: ClientSocket = io(url, { transports: ["websocket", "polling"], reconnectionDelayMax: 4000 });
       socketRef.current = socket;
       socket.on("connect", () => {
@@ -117,7 +119,7 @@ export function useGame(): Game {
       socket.on("disconnect", () => setConnection("offline"));
       socket.on("RoomSnapshot", (snap) => {
         setSnapshot(snap);
-        setClockOffset(snap.serverTime - Date.now());
+        setClockOffset(clock.add(snap.serverTime, Date.now()));
         if (snap.state === "lobby") setLoadout(null);
       });
       socket.on("LoadoutChanged", setLoadout);

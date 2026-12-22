@@ -1,5 +1,5 @@
 import type { Person, Rect } from "./types.js";
-import { findAimed } from "./zones.js";
+import { findNear } from "./zones.js";
 
 /** A square (in pixels) of the video handed to the body detector, as frame fractions. */
 export type Roi = Rect;
@@ -19,7 +19,7 @@ export function squareRoi(cx: number, cy: number, side: number, vw: number, vh: 
  * the middle of the frame, a tight centre crop (far targets) and the whole frame (everyone else).
  */
 export function nextRoi(turn: number, persons: readonly Person[], vw: number, vh: number): Roi {
-  const i = findAimed(persons, { x: 0.5, y: 0.5 });
+  const i = findNear(persons, { x: 0.5, y: 0.5 });
   if (i >= 0 && turn % 4 !== 3) {
     const b = persons[i]!.bbox;
     const side = Math.max(b.w * vw, b.h * vh) * 1.35;

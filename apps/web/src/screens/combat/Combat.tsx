@@ -26,7 +26,7 @@ const t = vi.combat;
 /** `?debug=1`: a corner panel with the vision budget and the server's last answer (field tuning). */
 const DEBUG = new URLSearchParams(location.search).has("debug");
 const GEO_SEND_MS = 1000;
-const TEAM_COLOR = { red: 0xff4438, blue: 0x2aa8ff } as const;
+const TEAM_COLOR = { red: 0xff3b3b, blue: 0x17b4ff } as const;
 const LOW_HP = 30;
 
 type Phase = "arm" | "starting" | "ready" | "error";
@@ -68,7 +68,8 @@ export function Combat({ game }: { game: Game }) {
 
   const view = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const targets = useRef<HTMLCanvasElement>(null);
+  const marks = useRef<HTMLDivElement>(null);
+  const tagCanvas = useRef<HTMLCanvasElement>(null);
   const gunCanvas = useRef<HTMLCanvasElement>(null);
   const fxCanvas = useRef<HTMLCanvasElement>(null);
   const crosshair = useRef<HTMLDivElement>(null);
@@ -110,7 +111,8 @@ export function Combat({ game }: { game: Game }) {
       {
         video: video.current!,
         view: view.current!,
-        targets: targets.current!,
+        marks: marks.current!,
+        tags: tagCanvas.current!,
         gun: gunCanvas.current!,
         crosshair: crosshair.current!,
       },
@@ -257,7 +259,7 @@ export function Combat({ game }: { game: Game }) {
         });
         if (kill.killerId === meId) {
           const c = centre();
-          fx.current?.kill(c.x, c.y, victim?.teamId === "red" ? "#ff4438" : "#2aa8ff");
+          fx.current?.kill(c.x, c.y, victim?.teamId === "red" ? "#ff3b3b" : "#17b4ff");
           const chain = kill.multiKill > 1 ? (t.chain[kill.multiKill] ?? t.chainMore(kill.multiKill)) : null;
           announce({
             title: chain ?? (kill.headshot ? t.headshot : t.killed(name)),
@@ -335,7 +337,8 @@ export function Combat({ game }: { game: Game }) {
     <div className={`combat tc-${me.teamId} is-${state} ${dead ? "is-dead" : ""} ${low ? "is-low" : ""}`}>
       <div className="cb-view" ref={view}>
         <video ref={video} className="cb-video" playsInline muted />
-        <canvas ref={targets} className="cb-layer" />
+        <div ref={marks} className="cb-layer cb-marks" />
+        {snap.settings.detectionMode === "apriltag" && <canvas ref={tagCanvas} className="cb-layer" />}
       </div>
       {shopping && phase !== "arm" && <div className="shop-floor" />}
       {scoped && <ScopePicture />}
@@ -453,7 +456,7 @@ export function Combat({ game }: { game: Game }) {
       {(phase === "arm" || phase === "error" || (phase === "starting" && !shopping)) && (
         <div className="arm">
           <div className="arm-body">
-            <h1 className="display">{t.armTitle}</h1>
+            <h1 className="display molten">{t.armTitle}</h1>
             <p>{t.armHint}</p>
             <ul>
               <li>
@@ -489,7 +492,7 @@ function GoSplash({ round, matchPoint }: { round: number; matchPoint: boolean })
   return (
     <div className="go-splash" role="status">
       <span className="display">{matchPoint ? vi.round.matchPoint : vi.round.title(round)}</span>
-      <b className="display">{t.go}</b>
+      <b className="display molten">{t.go}</b>
     </div>
   );
 }

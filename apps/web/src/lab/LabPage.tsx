@@ -165,7 +165,7 @@ export function LabPage() {
         if (i === aimed) {
           ctx.fillStyle = "#ff4d3d";
           ctx.font = "600 14px system-ui";
-          ctx.fillText(hitZoneAt(p, AIM), a.x + 4, a.y - 6);
+          ctx.fillText(hitZoneAt(p, AIM) ?? "", a.x + 4, a.y - 6);
         }
       });
     };
