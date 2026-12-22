@@ -13,7 +13,7 @@ const PICTURES: Record<GearId, ReactElement> = {
   "vest-heavy": (
     <>
       <path d="M22 12l12 6c7 4 15 4 22 0l12-6 14 12-6 14-4 2 4 36H14l4-36-4-2-6-14z" fill="#262d52" />
-      <path d="M26 28h38v20l-19 6-19-6z" fill="#ffc61a" />
+      <path d="M26 28h38v20l-19 6-19-6z" fill="#ffd21a" />
       <path d="M25 56h18v16H25zM47 56h18v16H47z" fill="#4b5790" />
       <path d="M10 26l10 4-2 12-8-3zM80 26l-10 4 2 12 8-3z" fill="#5d6aa3" />
     </>
@@ -21,7 +21,7 @@ const PICTURES: Record<GearId, ReactElement> = {
   helmet: (
     <>
       <path d="M12 52c0-24 14-38 34-38s32 14 32 34v8H60l-4-8H34l-4 14H14z" fill="#3a4574" />
-      <path d="M40 14h12v22H40z" fill="#ffc61a" />
+      <path d="M40 14h12v22H40z" fill="#ffd21a" />
       <path d="M30 62l4-14h6l-6 24h-8z" fill="#20264a" />
       <path d="M60 56h18v6H62z" fill="#5d6aa3" />
     </>
@@ -31,7 +31,7 @@ const PICTURES: Record<GearId, ReactElement> = {
       <path d="M34 18h22v8h-5v-3H39v3h-5z" fill="#20264a" />
       <path d="M12 26h66l4 46H8z" fill="#f2f4fb" />
       <path d="M10 48h70l1 8H9z" fill="#cdd3ea" />
-      <path d="M39 34h12v9h9v12h-9v9H39v-9h-9V43h9z" fill="#ff4438" />
+      <path d="M39 34h12v9h9v12h-9v9H39v-9h-9V43h9z" fill="#ff3b3b" />
     </>
   ),
 };

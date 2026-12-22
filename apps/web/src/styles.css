@@ -1,26 +1,33 @@
 /* ============================================================================================
    Shot Me — design system.
+   The game looks at people through a camera, so its world is what a thermal camera shows: violet
+   cold, then red, orange, yellow, white heat. Heat means "act here" or "this just happened"; the
+   rest stays cold and dark. The red team is hot, the blue team is ice.
    Played outdoors in the sun, on a phone, while moving: solid plates, big type, strong contrast.
-   Ink navy ground, signal yellow for what matters (the main action, money), pure team colours.
-   The one signature is the slant: plates lean 12°, like the italic display face.
+   Plates lean 12°, like the italic display face. The palette is shared with tools/key-art.
    ============================================================================================ */
 
 :root {
   color-scheme: dark;
 
-  --ink: #14182b;
-  --slate: #232a47;
-  --slate-2: #323b63;
-  --line: #46507d;
-  --fg: #f5f7ff;
-  --fg-dim: #b7c0e0;
-  --sun: #ffc61a;
-  --sun-deep: #e09a00;
-  --red: #ff4438;
-  --red-deep: #b81f22;
-  --blue: #2aa8ff;
-  --blue-deep: #0b62b8;
-  --go: #3ddc84;
+  --ink: #0d0716;
+  --slate: #1d1132;
+  --slate-2: #37215f;
+  --line: #5b3f8c;
+  --fg: #fffbf0;
+  --fg-dim: #bfaee2;
+  --sun: #ffd21a;
+  --hot: #ff8a18;
+  --magenta: #c4166f;
+  --violet: #5a1290;
+  --red: #ff3b3b;
+  --red-deep: #a5122e;
+  --blue: #17b4ff;
+  --blue-deep: #0b4fb0;
+  --go: #3dffa0;
+
+  /* the bar of the thermal scale, cooling to the right */
+  --heat: linear-gradient(100deg, #fff6b8, #ffd21a 24%, #ff8a18 64%, #ff5a35);
 
   --font-display: "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif;
   --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -93,10 +100,12 @@ ol {
 .tc-red {
   --tc: var(--red);
   --td: var(--red-deep);
+  --plate: linear-gradient(100deg, #ff8a3a, #ff3b3b 45%, #c4124a);
 }
 .tc-blue {
   --tc: var(--blue);
   --td: var(--blue-deep);
+  --plate: linear-gradient(100deg, #4fdcff, #1597f5 45%, #1a4fd0);
 }
 
 /* ---- type ---------------------------------------------------------------------------------- */
@@ -107,6 +116,13 @@ ol {
   font-style: italic;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+/* White-hot type for the few biggest words. */
+.molten {
+  background: linear-gradient(180deg, #fffbe6 18%, #ffd21a 42%, #ff8a18 64%, #ff3b3b 88%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .label {
   font-size: 14px;
@@ -150,7 +166,7 @@ ol {
 }
 .btn:disabled {
   background: var(--slate);
-  color: #8a95bf;
+  color: #a08cc8;
   cursor: default;
 }
 .btn:focus-visible {
@@ -159,7 +175,7 @@ ol {
 }
 .btn.primary:not(:disabled),
 .btn.signal:not(:disabled) {
-  background: var(--sun);
+  background: var(--heat);
   color: var(--ink);
 }
 .btn.go:not(:disabled) {
@@ -176,7 +192,7 @@ ol {
   font-size: 15px;
 }
 .btn.danger {
-  color: #ff9a90;
+  color: #ff9d8c;
 }
 .btn.quiet {
   background: none;
@@ -204,7 +220,7 @@ ol {
   background: var(--slate-2);
 }
 .icon-btn:disabled {
-  color: #6b769f;
+  color: #7d68a8;
 }
 .link {
   color: var(--fg);
@@ -226,7 +242,7 @@ ol {
   font-weight: 600;
 }
 .field::placeholder {
-  color: #8a95bf;
+  color: #a08cc8;
   font-weight: 500;
 }
 .field:focus {
@@ -255,14 +271,14 @@ ol {
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 .code-cell.filled {
-  background: var(--sun);
+  background: var(--heat);
   color: var(--ink);
 }
 .code-input:focus-within .code-cell.cursor {
   background: var(--slate-2);
 }
 .code-input:focus-within .code-cell.cursor.filled {
-  background: var(--sun);
+  background: var(--heat);
 }
 
 /* ---- avatar, small parts ---------------------------------------------------------------------- */
@@ -273,7 +289,7 @@ ol {
   flex: none;
   width: 44px;
   height: 40px;
-  background: var(--tc, var(--slate-2));
+  background: var(--plate, var(--slate-2));
   color: #fff;
   font: italic 700 16px/1 var(--font-display);
   clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
@@ -336,7 +352,7 @@ ol {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(8, 10, 22, 0.72);
+  background: rgba(6, 2, 12, 0.78);
 }
 .sheet {
   display: flex;

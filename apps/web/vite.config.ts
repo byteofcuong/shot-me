@@ -6,7 +6,7 @@ import { VitePWA } from "vite-plugin-pwa";
  * Bump when a file under public/models or public/mediapipe changes: those names carry no content hash, so the
  * service worker keeps them cache-first under this versioned cache name (ADR 0006).
  */
-const VISION_CACHE = "shotme-vision-v1";
+const VISION_CACHE = "shotme-vision-v2";
 
 /**
  * js-aruco2 is pre-module JavaScript: each file reads and writes its API on the top-level `this`
@@ -42,14 +42,14 @@ export default defineConfig({
         id: "/",
         name: "Shot Me",
         short_name: "Shot Me",
-        description: "Tử chiến đồng đội bằng camera điện thoại",
+        description: "Lên hình là lên đường. Bắn súng với bạn bè ngoài đời thật bằng camera điện thoại.",
         lang: "vi",
         start_url: "/",
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#14182b",
-        theme_color: "#14182b",
+        background_color: "#0d0716",
+        theme_color: "#0d0716",
         categories: ["games"],
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -60,7 +60,7 @@ export default defineConfig({
       workbox: {
         // App shell: hashed JS/CSS, woff2 fonts, the page and icons. The ~15 MB onnxruntime wasm (lab only) is
         // left to the network; it is over the size limit anyway.
-        globPatterns: ["**/*.{js,css,html,woff2,svg}", "icons/*.png", "weapons/*.webp"],
+        globPatterns: ["**/*.{js,css,html,woff2,svg}", "icons/*.png", "weapons/*.webp", "art/*.webp"],
         globIgnores: ["**/ort*.js", "mediapipe/**", "models/**"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: "index.html",

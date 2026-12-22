@@ -1,10 +1,10 @@
 /** All user-facing Vietnamese strings. Do not hard-code UI text elsewhere. */
 export const vi = {
   appName: "Shot Me",
-  tagline: "Tử chiến đồng đội bằng camera điện thoại",
+  tagline: "Lên hình là lên đường",
   home: {
     lab: "Phòng thử nghiệm nhận diện",
-    pitch: "Ngắm bạn bè qua camera, bóp cò. Thắng hiệp có tiền mua súng xịn hơn.",
+    pitch: "Bắn súng ngoài đời thật, camera là ống ngắm.",
     nickname: "Biệt danh",
     nicknamePlaceholder: "Tên bạn trong trận",
     create: "Tạo phòng",
@@ -217,8 +217,8 @@ export const vi = {
     killed: (name: string) => `Hạ gục ${name}`,
     headshot: "Headshot",
     firstBlood: "Mở màn",
-    chain: { 2: "Hạ đôi", 3: "Hạ ba", 4: "Hạ bốn" } as Record<number, string>,
-    chainMore: (n: number) => `Hạ ${n} liên tiếp`,
+    chain: { 2: "Cú đúp", 3: "Hat-trick", 4: "Quét sạch" } as Record<number, string>,
+    chainMore: (n: number) => `Quét sạch x${n}`,
     out: "Hết mạng",
     assist: (name: string) => `Hỗ trợ hạ ${name}`,
     vestBroken: "Vỡ giáp",

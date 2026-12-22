@@ -37,10 +37,15 @@ export function Home({ game, initialCode, onError }: { game: Game; initialCode: 
             <IconLab />
           </a>
         </div>
-        <h1 className="wordmark display" aria-label={vi.appName}>
-          {vi.appName}
-        </h1>
-        <img className="home-gun" src="/weapons/hero.webp" alt="" width={1200} height={640} />
+        <h1 className="wordmark display molten">{vi.appName}</h1>
+        <div className="home-art" aria-hidden>
+          <img src="/art/squad.webp" alt="" width={720} height={900} />
+          <svg className="home-lock" viewBox="-50 -50 100 100">
+            <path d="M-46 -26V-46H-26M26 -46H46V-26M46 26V46H26M-26 46H-46V26" />
+            <path d="M0 -34V-16M0 16V34M-34 0H-16M16 0H34" />
+          </svg>
+        </div>
+        <p className="home-slogan display">{vi.tagline}</p>
       </header>
 
       <section className="home-form">

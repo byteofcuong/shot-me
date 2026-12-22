@@ -27,7 +27,7 @@ function gunStats(w: WeaponId): Record<keyof typeof t.stats, number> {
   const s = WEAPONS[w];
   return {
     damage: s.damage / 95,
-    rate: Math.min(1, 90 / s.fireRateMs + 0.06),
+    rate: Math.min(1, 70 / s.fireRateMs + 0.06),
     range: s.maxRangeM / 45,
     control: 1 - Math.min(0.9, s.recoil / 6.6),
   };
