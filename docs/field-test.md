@@ -62,3 +62,19 @@ Mục tiêu: biết nhận dạng ngoại hình có đủ chính xác để làm
 Trang lab chạy được khi không có model này. Muốn thử thêm OSNet thì chạy `tools/export_osnet.py` trên máy
 cá nhân (hướng dẫn trong đầu file) để tạo `apps/web/public/models/osnet_x0_25.onnx`, rồi deploy lại. Trang
 lab tự phát hiện model và thêm dòng `osnet` vào bảng xếp hạng.
+
+---
+
+# Thử hiệp đấu (Phase 7)
+
+Cần 2 người, 2 điện thoại, 15 phút ở bãi trống. Thêm `?debug=1` vào địa chỉ để xem FPS và lý do trượt.
+
+1. **Quét.** Xoay một vòng, rồi giơ điện thoại lên như đang ngắm khi máy báo.
+2. **Thấy người.** Ở mỗi tình huống, ngắm 10 giây và ghi lại mũi tên vàng trên đầu có biến mất không:
+   - 2 m, chỉ thấy nửa người, điện thoại che mặt.
+   - 5 m, 10 m, 15 m, điện thoại che mặt.
+   - Quay lưng; đang chạy; trong bóng râm.
+3. **Trúng đạn.** Mỗi khoảng cách bắn 10 phát vào thân, đếm số phát được tính. Trượt thì ghi lý do hiện trên màn hình.
+4. **Cảm giác súng.** Giật có quá tay không, ngắm có đỡ hẳn không, súng có che mất mục tiêu không.
+5. **Nhịp trận.** Tiền có đủ mua súng ở hiệp 2 không, 30 giây mua đồ có thừa không.
+6. **Máy.** Sau 10 phút: có nóng không, FPS còn bao nhiêu.

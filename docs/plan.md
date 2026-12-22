@@ -138,6 +138,16 @@ hơn và profile không cần phát cho mọi máy. `AppearanceProfile` chỉ n�
 - CORS chỉ cho phép domain web. Viết `docs/deploy.md` hướng dẫn từng bước kết nối Vercel và Render với
   GitHub (người dùng tự bấm).
 
+## Phase 7 — Hiệp đấu, cửa hàng, súng 3D và giao diện mới
+
+Thay luật và bảng súng của Phase 3 (ADR 0007, 0008):
+
+- Trận nhiều hiệp: `buying` → `live` → `round-over`; mạng mỗi hiệp, tiền, súng, giáp, mũ, túi y tế.
+- Súng 3D trên tay, giật, ngắm, nạp đạn, hiệu ứng và âm thanh tự tổng hợp.
+- Tìm người bằng hai model cộng theo vết, để vẫn thấy người khi điện thoại che mặt hoặc ở xa.
+- Thiết kế lại toàn bộ màn hình.
+- Còn lại: chơi thử trên điện thoại thật theo `docs/field-test.md`, rồi chỉnh số liệu súng và tiền.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:

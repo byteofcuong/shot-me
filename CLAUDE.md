@@ -1,13 +1,13 @@
 # Shot Me — AR team deathmatch on real phones
 
 Webapp (PWA) chạy trên Safari iOS và Chrome Android. Người chơi giơ camera sau,
-ngắm vào người thật và "bắn". Hai đội, luật tử chiến đồng đội.
+ngắm vào người thật và "bắn". Hai đội, đấu theo hiệp: mỗi hiệp có số mạng, trước hiệp mua súng và giáp (ADR 0008).
 
 ## Phương pháp nhận diện trúng đạn (ĐÃ CHỐT, xem docs/decisions/0001-hit-detection-fusion.md)
 
 Kết hợp 3 lớp, theo thứ tự:
 
-1. **Person detection + pose** (MediaPipe Tasks Vision): có người thật trong tâm ngắm không, trúng vùng nào (head/torso/limb).
+1. **Person detection + pose** (MediaPipe Tasks Vision, hai model + theo vết, xem ADR 0007): có người thật trong tâm ngắm không, trúng vùng nào (head/torso/limb).
 2. **Appearance re-ID**: so ngoại hình người trong tâm ngắm với hồ sơ ngoại hình (AppearanceProfile) đã quét ở sảnh chờ → xếp hạng ứng viên.
 3. **GeoPose gate** (GPS + la bàn): server loại ứng viên sai hướng/quá xa, đồng thời là lớp chống gian lận.
    Chế độ tuỳ chọn: **AprilTag** cho nhóm muốn chính xác tuyệt đối.
