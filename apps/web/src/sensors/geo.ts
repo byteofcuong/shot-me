@@ -1,4 +1,5 @@
 import type { GeoPose } from "@shot-me/shared";
+import { GpsFilter } from "./gpsFilter.js";
 import { cameraHeading, normalizeDeg, smoothHeading } from "./heading.js";
 
 /** iOS Safari extras on DeviceOrientationEvent. */
@@ -42,11 +43,17 @@ export interface GeoStatus {
  */
 export class GeoSensors {
   private watchId: number | null = null;
-  private position: GeolocationCoordinates | null = null;
+  private readonly gps = new GpsFilter();
   private heading: number | null = null;
   private headingAccuracy: number | null = null;
   private lastHeadingAt = 0;
   private gpsError = false;
+  private turn = { yaw: 0, pitch: 0, at: -Infinity };
+  /** Portrait phone: turning left/right is rotation about its long (y) axis, tilting is about x. */
+  private readonly onMotion = (e: DeviceMotionEvent) => {
+    const r = e.rotationRate;
+    if (r) this.turn = { yaw: -(r.gamma ?? 0), pitch: r.beta ?? 0, at: performance.now() };
+  };
   private readonly onAbsolute = (e: DeviceOrientationEvent) => this.handleOrientation(e, true);
   private readonly onRelative = (e: DeviceOrientationEvent) => this.handleOrientation(e, false);
 
@@ -54,7 +61,8 @@ export class GeoSensors {
     if (this.watchId === null && "geolocation" in navigator) {
       this.watchId = navigator.geolocation.watchPosition(
         (p) => {
-          this.position = p.coords;
+          const { latitude, longitude, accuracy } = p.coords;
+          this.gps.add({ lat: latitude, lng: longitude, accuracyM: accuracy, t: performance.now() });
           this.gpsError = false;
         },
         () => {
@@ -65,6 +73,7 @@ export class GeoSensors {
     }
     window.addEventListener("deviceorientationabsolute", this.onAbsolute as EventListener);
     window.addEventListener("deviceorientation", this.onRelative);
+    window.addEventListener("devicemotion", this.onMotion);
   }
 
   stop(): void {
@@ -72,6 +81,7 @@ export class GeoSensors {
     this.watchId = null;
     window.removeEventListener("deviceorientationabsolute", this.onAbsolute as EventListener);
     window.removeEventListener("deviceorientation", this.onRelative);
+    window.removeEventListener("devicemotion", this.onMotion);
   }
 
   private handleOrientation(e: DeviceOrientationEvent, absoluteEvent: boolean): void {
@@ -100,9 +110,14 @@ export class GeoSensors {
     this.lastHeadingAt = performance.now();
   }
 
+  /** How fast the phone is turning, degrees per second (0 without a gyroscope). Only for the gun's sway. */
+  turnRate(): { yaw: number; pitch: number } {
+    return performance.now() - this.turn.at < 200 ? this.turn : { yaw: 0, pitch: 0 };
+  }
+
   status(): GeoStatus {
     return {
-      accuracyM: this.position?.accuracy ?? null,
+      accuracyM: this.gps.current(performance.now())?.accuracyM ?? null,
       headingDeg: this.currentHeading(),
       gpsError: this.gpsError,
     };
@@ -112,15 +127,15 @@ export class GeoSensors {
     return performance.now() - this.lastHeadingAt < 2000 ? this.heading : null;
   }
 
-  /** Current GeoPose stamped with `t` (server time estimate), or null before the first GPS fix. */
+  /** Current GeoPose stamped with `t` (server time estimate), or null without a recent GPS fix. */
   pose(t: number): GeoPose | null {
-    const c = this.position;
+    const c = this.gps.current(performance.now());
     if (!c) return null;
     const heading = this.currentHeading();
     return {
-      lat: c.latitude,
-      lng: c.longitude,
-      accuracyM: Math.min(c.accuracy, 100_000),
+      lat: c.lat,
+      lng: c.lng,
+      accuracyM: Math.min(c.accuracyM, 100_000),
       headingDeg: heading === null ? null : Math.round(heading * 10) / 10,
       headingAccuracyDeg: heading === null ? null : this.headingAccuracy,
       t,

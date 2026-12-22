@@ -1,11 +1,11 @@
 import { PROFILE_TARGET_EMBEDDINGS, type PublicPlayer } from "@shot-me/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { attachCamera, stopCamera } from "../camera/camera.js";
-import { ScanCollector, assessFrame, type ScanGuidance } from "../game/scanSession.js";
+import { ScanCollector, TURN_SAMPLES, assessFrame, scanPose, type ScanGuidance } from "../game/scanSession.js";
 import { keepAwake } from "../game/feedback.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError } from "../net/useGame.js";
-import { IconCheck, IconClose } from "../ui/Icons.js";
+import { IconClose } from "../ui/Icons.js";
 import { cropPerson } from "../vision/crop.js";
 import { loadVision, type VisionKit } from "../vision/runtime.js";
 import type { Person } from "../vision/types.js";
@@ -13,10 +13,8 @@ import { coverTransform } from "../vision/zones.js";
 
 const t = vi.scan;
 const TARGET_FPS = 15;
-const RING_R = 44;
-const RING_C = 2 * Math.PI * RING_R;
-const SIGNAL = "#c8ff3c";
-const ACCENT = "#ff4a2e";
+const GOOD = "#ffc61a";
+const NOT_YET = "#ffffff";
 
 /** Landmark pairs drawn as the skeleton (BlazePose indices): arms, torso, legs. */
 const BONES: [number, number][] = [
@@ -103,74 +101,41 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     }
     if (!target) return;
 
-    const color = good ? SIGNAL : ACCENT;
+    const color = good ? GOOD : NOT_YET;
     const a = map({ x: target.bbox.x, y: target.bbox.y });
     const b = map({ x: target.bbox.x + target.bbox.w, y: target.bbox.y + target.bbox.h });
-    const pad = 10;
-    const x0 = a.x - pad;
-    const y0 = a.y - pad;
-    const x1 = b.x + pad;
-    const y1 = b.y + pad;
+    const [x0, y0, x1, y1] = [a.x - 10, a.y - 10, b.x + 10, b.y + 10];
 
-    // Skeleton with a soft glow.
+    // Skeleton: a light line on a dark one, readable on any clothes and in the sun.
     ctx.save();
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = good ? "rgba(200,255,60,0.85)" : "rgba(255,255,255,0.55)";
-    ctx.lineWidth = 2.5;
     ctx.lineCap = "round";
-    for (const [i, j] of BONES) {
-      const p = target.landmarks[i];
-      const q = target.landmarks[j];
-      if (!p || !q || p.visibility < 0.5 || q.visibility < 0.5) continue;
-      const pp = map(p);
-      const qq = map(q);
+    for (const [width, stroke] of [
+      [7, "rgba(20,24,43,0.8)"],
+      [3.5, color],
+    ] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = stroke;
       ctx.beginPath();
-      ctx.moveTo(pp.x, pp.y);
-      ctx.lineTo(qq.x, qq.y);
+      for (const [i, j] of BONES) {
+        const p = target.landmarks[i];
+        const q = target.landmarks[j];
+        if (!p || !q || p.visibility < 0.5 || q.visibility < 0.5) continue;
+        const [pp, qq] = [map(p), map(q)];
+        ctx.moveTo(pp.x, pp.y);
+        ctx.lineTo(qq.x, qq.y);
+      }
       ctx.stroke();
     }
-    ctx.fillStyle = "#fff";
-    for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
-      const l = target.landmarks[i];
-      if (!l || l.visibility < 0.5) continue;
-      const q = map(l);
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Corner brackets.
-    const len = Math.min(28, (x1 - x0) / 3, (y1 - y0) / 4);
-    ctx.lineWidth = 3;
-    ctx.lineCap = "square";
+    ctx.lineWidth = 4;
     ctx.strokeStyle = color;
-    ctx.beginPath();
-    for (const [cx, cy, dx, dy] of [
-      [x0, y0, 1, 1],
-      [x1, y0, -1, 1],
-      [x0, y1, 1, -1],
-      [x1, y1, -1, -1],
-    ] as const) {
-      ctx.moveTo(cx, cy + dy * len);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx + dx * len, cy);
-    }
-    ctx.stroke();
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
 
-    // Sweeping scan line while samples are being taken.
+    // A bar sweeping over the person while samples are being taken.
     if (good) {
       const y = y0 + (0.5 + 0.5 * Math.sin(now / 420)) * (y1 - y0);
-      const grad = ctx.createLinearGradient(0, y - 26, 0, y + 2);
-      grad.addColorStop(0, "rgba(200,255,60,0)");
-      grad.addColorStop(1, "rgba(200,255,60,0.35)");
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = grad;
-      ctx.fillRect(x0, y - 26, x1 - x0, 28);
-      ctx.fillStyle = SIGNAL;
-      ctx.shadowColor = SIGNAL;
-      ctx.shadowBlur = 16;
-      ctx.fillRect(x0, y, x1 - x0, 2);
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = GOOD;
+      ctx.fillRect(x0, y - 9, x1 - x0, 18);
     }
     ctx.restore();
   }, []);
@@ -253,59 +218,39 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     loop();
   };
 
-  const progress = count / PROFILE_TARGET_EMBEDDINGS;
+  const pose = scanPose(count);
   const good = phase === "scanning" && guidance === "hold";
 
   return (
     <div
-      className={`scanner team-${subject.teamId} tc-${subject.teamId} phase-${phase} ${good ? "is-good" : ""}`}
+      className={`scanner tc-${subject.teamId} phase-${phase} ${good ? "is-good" : ""} is-${pose}`}
     >
       <video ref={videoRef} className="scanner-video" playsInline muted />
       <canvas ref={canvasRef} className="scanner-canvas" />
-      <div className="scanner-vignette" />
 
       <header className="scanner-top">
         <button className="icon-btn" aria-label={t.close} onClick={onClose}>
           <IconClose />
         </button>
-        <div className="scanner-subject">
-          <span className="kicker">{t.scanning}</span>
-          <span className="scanner-name">
-            <span className="team-dot" />
-            {subject.nickname}
-          </span>
-        </div>
-        <span className="icon-btn-spacer" />
+        <span className="scanner-name display">{subject.nickname}</span>
       </header>
 
       <footer className="scanner-bottom">
-        <div className="ring-wrap">
-          <svg className="ring" viewBox="0 0 100 100" aria-hidden>
-            <circle className="ring-track" cx="50" cy="50" r={RING_R} />
-            <circle
-              className="ring-fill"
-              cx="50"
-              cy="50"
-              r={RING_R}
-              strokeDasharray={RING_C}
-              strokeDashoffset={RING_C * (1 - progress)}
-            />
-          </svg>
-          <div className="ring-label">
-            {phase === "saved" ? (
-              <IconCheck size={34} />
-            ) : (
-              <>
-                <b className="display">{count}</b>
-                <span>/{PROFILE_TARGET_EMBEDDINGS}</span>
-              </>
-            )}
-          </div>
+        <div
+          className="scan-samples"
+          role="progressbar"
+          aria-label={t.scanning}
+          aria-valuenow={count}
+          aria-valuemax={PROFILE_TARGET_EMBEDDINGS}
+        >
+          {Array.from({ length: PROFILE_TARGET_EMBEDDINGS }, (_, i) => (
+            <i key={i} className={`${i < count ? "on" : ""} ${i === TURN_SAMPLES ? "gap" : ""}`} />
+          ))}
         </div>
 
         <p className="scanner-guide display" aria-live="polite">
           {phase === "loading" && t.loadingAi}
-          {phase === "scanning" && t.guidance[guidance]!(subject.nickname)}
+          {phase === "scanning" && t.guidance[guidance === "hold" && pose === "aim" ? "aim" : guidance]!(subject.nickname)}
           {phase === "sending" && t.sending}
           {phase === "saved" && t.saved(subject.nickname)}
           {phase === "error" && error}
@@ -313,7 +258,7 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
 
         {phase === "error" && (
           <div className="scanner-actions">
-            <button className="btn ghost" onClick={onClose}>
+            <button className="btn" onClick={onClose}>
               {t.close}
             </button>
             <button className="btn primary" onClick={retry}>

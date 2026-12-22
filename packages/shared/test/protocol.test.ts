@@ -24,7 +24,7 @@ describe("protocol schemas", () => {
   });
   it("accepts the default settings and bounds edits", () => {
     expect(MatchSettingsSchema.parse(DEFAULT_MATCH_SETTINGS)).toEqual(DEFAULT_MATCH_SETTINGS);
-    expect(UpdateSettingsSchema.safeParse({ killTarget: 0 }).success).toBe(false);
+    expect(UpdateSettingsSchema.safeParse({ roundsToWin: 0 }).success).toBe(false);
     expect(UpdateSettingsSchema.safeParse({ respawnSec: 10 }).success).toBe(true);
   });
   it("bounds profile submissions by count and size, and rejects non-numbers", () => {

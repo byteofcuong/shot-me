@@ -2,6 +2,7 @@
 
 .print-page {
   min-height: 100%;
+  background: var(--ink);
   overflow-y: auto;
   padding: max(20px, env(safe-area-inset-top)) 18px 48px;
   color: var(--fg);
@@ -18,10 +19,6 @@
   margin: 0;
   font-size: 34px;
   line-height: 1;
-}
-.print-controls .kicker {
-  color: var(--accent);
-  font-size: 10px;
 }
 .print-controls p {
   margin: 0;
@@ -42,7 +39,7 @@
   line-height: 1.55;
 }
 .print-steps li::marker {
-  color: var(--signal);
+  color: var(--sun);
   font-family: var(--font-display);
   font-weight: 700;
 }
@@ -57,18 +54,12 @@
   flex-direction: column;
   gap: 6px;
 }
-.print-field .kicker {
-  color: var(--fg-dim);
-  font-size: 9px;
-  letter-spacing: 0.18em;
-}
 .print-field input {
   width: 100%;
   min-height: 48px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--slate);
   color: var(--fg);
   font-family: var(--font-display);
   font-size: 22px;
@@ -76,8 +67,8 @@
 }
 .print-field input:focus {
   outline: none;
-  border-color: var(--signal);
-  box-shadow: 0 0 0 3px rgba(200, 255, 60, 0.18);
+  border-color: var(--sun);
+  box-shadow: 0 0 0 3px rgba(255, 198, 26, 0.3);
 }
 
 /* Each sheet is an A4 page; sizes are in container units so the screen preview is the page, scaled. */
@@ -137,9 +128,7 @@
 }
 .a4-meta b {
   font-family: var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
+  }
 
 @page {
   size: A4 portrait;
@@ -152,8 +141,6 @@
     height: auto;
     background: #fff !important;
   }
-  .grid-floor,
-  .grain,
   .print-controls,
   .toast {
     display: none !important;

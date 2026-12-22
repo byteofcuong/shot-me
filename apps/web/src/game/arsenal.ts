@@ -1,13 +1,11 @@
-import { WEAPONS, type AmmoState, type WeaponId } from "@shot-me/shared";
+import { WEAPONS, type AmmoState, type Loadout, type WeaponId } from "@shot-me/shared";
 
 /**
  * Client-side mirror of the magazines so the trigger feels instant. The server stays authoritative
- * (ontology I17, I18): every ShotClaim / Reload ack replaces the local AmmoState of that weapon.
+ * (ontology I17, I18): every ShotClaim / Reload ack corrects the local AmmoState of that weapon.
  * All times are server time (Date.now() + clockOffset).
  */
-export type Arsenal = Record<WeaponId, AmmoState>;
-
-export const WEAPON_ORDER: readonly WeaponId[] = ["rifle", "pistol", "sniper"];
+export type Arsenal = Partial<Record<WeaponId, AmmoState>>;
 
 export const full = (weaponId: WeaponId): AmmoState => ({
   weaponId,
@@ -15,22 +13,35 @@ export const full = (weaponId: WeaponId): AmmoState => ({
   reloadEndsAt: null,
 });
 
-export const fullArsenal = (): Arsenal => ({
-  pistol: full("pistol"),
-  rifle: full("rifle"),
-  sniper: full("sniper"),
-});
+/** Carried weapons, primary first. */
+export const carried = (l: Pick<Loadout, "primary" | "sidearm">): WeaponId[] =>
+  l.primary ? [l.primary, l.sidearm] : [l.sidearm];
+
+export const arsenalOf = (l: Loadout): Arsenal => Object.fromEntries(l.ammo.map((a) => [a.weaponId, a]));
+
+export const fullArsenal = (l: Pick<Loadout, "primary" | "sidearm">): Arsenal =>
+  Object.fromEntries(carried(l).map((w) => [w, full(w)]));
 
 /** Applies a finished reload. */
 export function settle(a: AmmoState, now: number): AmmoState {
   return a.reloadEndsAt !== null && now >= a.reloadEndsAt ? full(a.weaponId) : a;
 }
 
+/**
+ * The server's answer to one shot, seen while `inFlight` later shots are still on their way: it has not counted those
+ * yet, so its number would make the ammo counter jump back up.
+ */
+export function reconcile(local: AmmoState, server: AmmoState, inFlight: number): AmmoState {
+  if (server.reloadEndsAt !== null) return server;
+  if (local.reloadEndsAt !== null && inFlight > 0) return local;
+  return { ...server, ammo: Math.max(0, server.ammo - inFlight) };
+}
+
 export type Trigger = "fire" | "empty" | "reloading" | "cooldown";
 
 /**
  * May the trigger fire now? The local cooldown is the full fire rate; the server tolerates a bit faster
- * (FIRE_RATE_TOLERANCE) to absorb network jitter, so a shot allowed here is never refused for rate.
+ * (FIRE_RATE_TOLERANCE) to absorb clock noise, so a shot allowed here is never refused for rate.
  */
 export function trigger(a: AmmoState, lastShotAt: number | undefined, now: number): Trigger {
   const s = settle(a, now);

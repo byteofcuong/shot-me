@@ -1,362 +1,169 @@
-/* ============================== SCANNING (Phase 2) ============================== */
+/* ============================== SCANNING ============================== */
 
-
-/* .stage (screens.css, loaded later) centres everything; this screen reads top-down. */
-.stage.scan-stage {
-  justify-content: flex-start;
-  text-align: left;
-  gap: 14px;
+.stage {
+  min-height: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 12px) 0 calc(var(--safe-bottom) + 20px);
 }
-
 .scan-head {
-  display: grid;
-  grid-template-columns: 48px 1fr;
-  align-items: center;
-  gap: 12px;
-}
-.scan-heading {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.scan-heading .kicker {
-  font-size: 10px;
-  color: var(--accent);
-}
-.scan-title {
-  margin: 0;
-  font-size: 26px;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.ai-chip {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 150px;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 11px;
-  color: var(--fg-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 14px;
+  padding: 0 var(--pad);
 }
-.ai-chip .dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--warn);
-  box-shadow: 0 0 8px var(--warn);
-  animation: blink 1s ease-in-out infinite;
+.scan-head h1 {
+  font-size: 31px;
 }
-.ai-chip.ai-ready .dot {
-  background: var(--signal);
-  box-shadow: 0 0 8px var(--signal-glow);
-  animation: none;
-}
-.ai-chip.ai-failed {
-  color: var(--red);
-}
-.ai-chip.ai-failed .dot {
-  background: var(--red);
-  animation: none;
-}
-@keyframes blink {
-  50% {
-    opacity: 0.3;
-  }
-}
-
-/* Progress: one diamond per player, lit when profiled. */
 .scan-meter {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+  padding: 14px var(--pad) 18px;
 }
 .scan-cells {
+  flex: 1;
   display: flex;
-  gap: 8px;
+  gap: 4px;
 }
 .scan-cells .cell {
-  width: 14px;
-  height: 14px;
-  transform: rotate(45deg);
-  border: 1px solid color-mix(in srgb, var(--tc) 55%, transparent);
-  background: transparent;
-  transition:
-    background 0.4s,
-    box-shadow 0.4s;
+  flex: 1;
+  height: 16px;
+  background: var(--slate-2);
+  transform: skewX(-12deg);
 }
 .scan-cells .cell.on {
   background: var(--tc);
-  box-shadow: 0 0 12px var(--tg);
-  animation: cell-pop 0.5s var(--ease-spring);
-}
-@keyframes cell-pop {
-  from {
-    transform: rotate(45deg) scale(1.8);
-  }
-}
-.scan-meter .kicker {
-  font-size: 10px;
-  letter-spacing: 0.2em;
 }
 
-/* Mission card: the one thing this player should do now. */
 .mission {
-  --hud-corner: var(--tc);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  background:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 60%),
-    linear-gradient(180deg, rgba(20, 28, 43, 0.86), rgba(10, 15, 24, 0.9));
-  border-color: color-mix(in srgb, var(--tc) 35%, transparent);
+  padding: 46px var(--pad) 48px;
+  background: var(--tc);
+  color: #fff;
+  clip-path: polygon(0 30px, 100% 0, 100% calc(100% - 30px), 0 100%);
 }
-.mission-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.mission-head .kicker {
-  font-size: 10px;
-  color: var(--tc);
-}
-.mission-target {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.mission-target .avatar {
-  width: 52px;
-  height: 52px;
-}
-.mission-target .avatar span {
-  font-size: 16px;
-}
-.mission-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
+.mission h2 {
+  margin: 2px 0 10px;
+  font-size: min(15vw, 66px);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
 }
 .mission-verb {
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
-}
-.mission-name .display {
-  font-size: 30px;
-  line-height: 1.05;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 0 24px var(--tg);
-}
-.mission-check {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  color: #071000;
-  background: var(--signal);
-  box-shadow: 0 0 22px var(--signal-glow);
-  animation: cell-pop 0.5s var(--ease-spring);
-}
-.mission-hint {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--fg-dim);
-}
-.mission .btn,
-.roster-scan,
-.scan-notes .btn {
-  flex-direction: row;
+  display: flex;
+  align-items: center;
   gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.mission p {
+  font-size: 16px;
+  font-weight: 500;
+}
+.mission .btn {
+  margin-top: 16px;
+}
+.mission .btn:not(.primary) {
+  background: var(--td);
 }
 .mission-go {
-  animation: armed 2.2s ease-in-out infinite;
+  width: 100%;
 }
-.mission.is-done {
-  --hud-corner: var(--signal);
-  border-color: color-mix(in srgb, var(--signal) 30%, transparent);
+.ai-chip {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ai-chip .dot {
+  display: inline-block;
+  margin-right: 7px;
+  background: #fff;
+}
+.ai-loading .dot {
+  animation: blink 1.1s steps(2, jump-none) infinite;
 }
 
-/* "You will be scanned" card. */
 .you-card {
   display: flex;
   gap: 14px;
-  align-items: flex-start;
-  padding: 14px 16px;
+  padding: 18px var(--pad);
 }
-.you-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
+.you-card h3 {
+  font-size: 18px;
 }
-.you-icon .pulse {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 0 var(--accent-glow);
-  animation: pulse 1.6s ease-out infinite;
-}
-@keyframes pulse {
-  to {
-    box-shadow: 0 0 0 14px rgba(255, 74, 46, 0);
-  }
-}
-.you-card.is-done .you-icon {
-  color: #071000;
-  background: var(--signal);
-  border-color: transparent;
-  box-shadow: 0 0 18px var(--signal-glow);
-}
-.you-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.you-body .kicker {
-  font-size: 10px;
-}
-.you-body strong {
-  font-size: 16px;
-}
-.you-body p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+.you-card p {
+  margin-top: 3px;
   color: var(--fg-dim);
 }
+.you-card > svg {
+  flex: none;
+  color: var(--go);
+}
 
-/* Everyone, with a scan button for anyone still missing a profile. */
 .roster {
-  padding: 14px 16px 6px;
+  padding: 0 var(--pad);
 }
-.roster > .kicker {
-  font-size: 10px;
-}
-.roster ul {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
+.roster h3 {
+  font-size: 15px;
 }
 .roster li {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 56px;
-  border-bottom: 1px solid var(--line);
-}
-.roster li:last-child {
-  border-bottom: none;
+  min-height: 58px;
+  border-bottom: 1px solid var(--slate-2);
 }
 .roster li.is-off {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 .roster-name {
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-weight: 600;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
 .roster-name em {
+  margin-left: 8px;
   font-style: normal;
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--tc);
+  font-weight: 500;
+  color: var(--fg-dim);
 }
 .roster-ok {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--signal);
-  font-size: 13px;
+  gap: 6px;
+  color: var(--go);
   font-weight: 600;
 }
 .roster-wait {
-  font-size: 13px;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
 }
-.roster-scan {
-  min-height: 40px;
-  padding: 8px 14px;
-  font-size: 13px;
-}
-
 .scan-notes {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 4px;
+  gap: 10px;
+  padding: 18px var(--pad) 0;
+  font-size: 14px;
+  color: var(--fg-dim);
 }
 .scan-notes p {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--fg-dim);
+  gap: 9px;
 }
-.scan-notes p svg {
+.scan-notes svg {
   flex: none;
-  margin-top: 1px;
-  color: var(--signal);
-}
-.scan-notes p.warn svg {
-  color: var(--warn);
-}
-.scan-notes .btn {
-  align-self: flex-start;
-  margin-top: 4px;
+  color: var(--sun);
 }
 
-/* ============================== SCANNER CAMERA VIEW ============================== */
+/* ---- camera view ---- */
 
 .scanner {
   position: fixed;
   inset: 0;
   z-index: 50;
   background: #000;
-  overflow: hidden;
-  animation: scanner-in 0.35s var(--ease-out) both;
-}
-@keyframes scanner-in {
-  from {
-    opacity: 0;
-    transform: scale(1.04);
-  }
+  color: #fff;
 }
 .scanner-video,
 .scanner-canvas {
@@ -368,75 +175,32 @@
 .scanner-video {
   object-fit: cover;
 }
-.scanner-vignette {
-  position: absolute;
-  inset: 0;
+.scanner-canvas {
   pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 22%, transparent 62%, rgba(0, 0, 0, 0.85)),
-    radial-gradient(120% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.45));
 }
-/* Faint frame guide until a person is found. */
-.scanner::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 16%;
-  bottom: 30%;
-  pointer-events: none;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
-  border-radius: 40% 40% 12px 12px / 22% 22% 12px 12px;
-  transition: opacity 0.4s;
-}
-.scanner.is-good::after,
-.scanner.phase-saved::after {
-  opacity: 0;
-}
-
 .scanner-top {
   position: absolute;
-  top: 0;
   left: 0;
   right: 0;
-  display: grid;
-  grid-template-columns: 48px 1fr 48px;
+  top: 0;
+  display: flex;
   align-items: center;
   gap: 10px;
-  padding: max(14px, env(safe-area-inset-top)) 16px 0;
+  padding: calc(var(--safe-top) + 10px) 12px 0;
 }
 .scanner-top .icon-btn {
-  color: #fff;
-  background: rgba(0, 0, 0, 0.35);
-  border-color: rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.scanner-subject {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-.scanner-subject .kicker {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.7);
+  background: var(--ink);
 }
 .scanner-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 20px;
-  color: #fff;
-  white-space: nowrap;
+  padding: 13px 26px;
+  max-width: 70vw;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--tc);
+  font-size: 20px;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
 }
-
 .scanner-bottom {
   position: absolute;
   left: 0;
@@ -444,166 +208,63 @@
   bottom: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 0 20px max(22px, env(safe-area-inset-bottom));
-  text-align: center;
+  gap: 16px;
+  padding: 50px 20px calc(var(--safe-bottom) + 22px);
+  background: var(--ink);
+  clip-path: polygon(0 30px, 100% 0, 100% 100%, 0 100%);
 }
-.ring-wrap {
-  position: relative;
-  width: 104px;
-  height: 104px;
+.scanner.is-good .scanner-bottom {
+  background: var(--sun);
+  color: var(--ink);
 }
-.ring {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-.ring-track {
-  fill: rgba(0, 0, 0, 0.45);
-  stroke: rgba(255, 255, 255, 0.14);
-  stroke-width: 5;
-}
-.ring-fill {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 5;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 6px var(--accent-glow));
-  transition:
-    stroke-dashoffset 0.3s var(--ease-out),
-    stroke 0.3s;
-}
-.scanner.is-good .ring-fill,
-.scanner.phase-sending .ring-fill,
-.scanner.phase-saved .ring-fill {
-  stroke: var(--signal);
-  filter: drop-shadow(0 0 8px var(--signal-glow));
-}
-.ring-label {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  grid-auto-flow: column;
-  align-items: baseline;
-  color: #fff;
-}
-.ring-label b {
-  font-size: 34px;
-  line-height: 1;
-}
-.ring-label span {
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
-}
-.scanner.phase-saved .ring-label {
-  color: var(--signal);
-  animation: cell-pop 0.5s var(--ease-spring);
+.scanner.is-aim.is-good .scanner-bottom {
+  background: var(--go);
 }
 .scanner-guide {
-  min-height: 2.5em;
-  margin: 0;
-  max-width: 340px;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: #fff;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  min-height: 2.3em;
+  font-size: 27px;
+  line-height: 1.15;
 }
-.scanner.is-good .scanner-guide,
-.scanner.phase-saved .scanner-guide {
-  color: var(--signal);
+.scan-samples {
+  display: flex;
+  gap: 3px;
 }
-.scanner.phase-error .scanner-guide {
-  color: var(--warn);
+.scan-samples i {
+  flex: 1;
+  height: 20px;
+  background: var(--slate-2);
+  transform: skewX(-12deg);
+}
+.scanner.is-good .scan-samples i {
+  background: rgba(20, 24, 43, 0.22);
+}
+.scan-samples i.on {
+  background: #fff !important;
+}
+.scanner.is-good .scan-samples i.on {
+  background: var(--ink) !important;
+}
+.scan-samples i.gap {
+  margin-left: 9px;
 }
 .scanner-actions {
   display: flex;
-  gap: 10px;
-  width: 100%;
-  max-width: 360px;
+  gap: 4px;
 }
 .scanner-actions .btn {
   flex: 1;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mission-go,
-  .ai-chip .dot,
-  .you-icon .pulse {
-    animation: none;
-  }
-}
-
-/* ============================== TAG MODE (Phase 4) ============================== */
-
-.tag-chip {
-  padding: 3px 10px;
-  border: 1px solid var(--signal);
-  border-radius: 6px;
-  font-size: 15px;
-  color: var(--signal);
-  text-shadow: 0 0 10px var(--signal-glow);
-}
-
-.ring-label .tag-id {
-  font-size: 26px;
-  letter-spacing: -0.02em;
-}
-
-/* Square aiming frame: put the shirt tag inside it. */
 .tag-frame {
   position: absolute;
-  top: 44%;
   left: 50%;
-  width: min(58vw, 260px);
+  top: 42%;
+  width: min(56vw, 260px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
+  border: 4px solid #fff;
   pointer-events: none;
 }
-.tag-frame i {
-  position: absolute;
-  width: 34px;
-  height: 34px;
-  border: 0 solid rgba(255, 255, 255, 0.75);
-  transition: border-color 0.25s;
-}
-.tag-frame i:nth-child(1) {
-  top: 0;
-  left: 0;
-  border-width: 3px 0 0 3px;
-}
-.tag-frame i:nth-child(2) {
-  top: 0;
-  right: 0;
-  border-width: 3px 3px 0 0;
-}
-.tag-frame i:nth-child(3) {
-  bottom: 0;
-  left: 0;
-  border-width: 0 0 3px 3px;
-}
-.tag-frame i:nth-child(4) {
-  bottom: 0;
-  right: 0;
-  border-width: 0 3px 3px 0;
-}
-.tag-scanner.is-good .tag-frame i,
-.tag-scanner.phase-saved .tag-frame i {
-  border-color: var(--signal);
-  filter: drop-shadow(0 0 6px var(--signal-glow));
-}
-.tag-scanner.phase-reading:not(.is-good) .tag-frame {
-  animation: tag-breathe 1.8s ease-in-out infinite;
-}
-@keyframes tag-breathe {
-  50% {
-    transform: translate(-50%, -50%) scale(1.04);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tag-scanner .tag-frame {
-    animation: none !important;
-  }
+.is-good .tag-frame,
+.phase-saved .tag-frame {
+  border-color: var(--sun);
 }

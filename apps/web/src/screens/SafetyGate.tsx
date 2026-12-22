@@ -14,13 +14,11 @@ const ICONS: Record<string, () => ReactElement> = {
 export function SafetyGate({ onAgree, onClose }: { onAgree: () => void; onClose: () => void }) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet hud safety-sheet" role="dialog" aria-label={t.title} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-grip" />
-        <span className="kicker safety-kicker">{t.kicker}</span>
+      <div className="sheet" role="dialog" aria-label={t.title} onClick={(e) => e.stopPropagation()}>
         <h2 className="display sheet-title">{t.title}</h2>
         <ul className="safety-rules">
-          {t.rules.map((r, i) => (
-            <li key={r.title} style={{ ["--i" as string]: i }}>
+          {t.rules.map((r) => (
+            <li key={r.title}>
               <span className="safety-icon">{ICONS[r.icon]?.()}</span>
               <div>
                 <strong>{r.title}</strong>
@@ -29,10 +27,10 @@ export function SafetyGate({ onAgree, onClose }: { onAgree: () => void; onClose:
             </li>
           ))}
         </ul>
-        <button className="btn signal big" onClick={onAgree}>
+        <button className="btn go big" onClick={onAgree}>
           {t.agree}
         </button>
-        <button className="btn ghost small" onClick={onClose}>
+        <button className="btn quiet" onClick={onClose}>
           {t.later}
         </button>
       </div>

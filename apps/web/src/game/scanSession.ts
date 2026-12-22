@@ -16,6 +16,11 @@ export const SCAN_RULES = {
   intervalMs: 280,
 };
 
+/** Samples taken while the subject turns around normally; the rest in the aiming pose, phone up in front of the face. */
+export const TURN_SAMPLES = 12;
+export type ScanPose = "turn" | "aim";
+export const scanPose = (samples: number): ScanPose => (samples < TURN_SAMPLES ? "turn" : "aim");
+
 export interface FrameAssessment {
   guidance: ScanGuidance;
   /** The largest person, also when the frame is not good enough to sample (to draw the box). */

@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { CameraStartError, requestCamera } from "../camera/camera.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
-import { Atmosphere } from "../ui/Atmosphere.js";
 import { IconCheck, IconExit, IconScan, IconShield, IconWarn } from "../ui/Icons.js";
 import { initials } from "../ui/initials.js";
 import { loadVision } from "../vision/runtime.js";
@@ -17,8 +16,8 @@ type AiState = "loading" | "ready" | "failed";
 
 function Avatar({ p }: { p: PublicPlayer }) {
   return (
-    <span className={`avatar tc-${p.teamId}`}>
-      <span>{initials(p.nickname)}</span>
+    <span className={`avatar tc-${p.teamId}`} aria-hidden>
+      {initials(p.nickname)}
     </span>
   );
 }
@@ -84,9 +83,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
 
   return (
     <main className="stage scan-stage">
-      <Atmosphere radarY="18%" />
-
-      <header className="scan-head rise">
+      <header className="scan-head">
         <button
           className="icon-btn"
           aria-label={vi.lobby.leave}
@@ -94,105 +91,79 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
         >
           <IconExit />
         </button>
-        <div className="scan-heading">
-          <span className="kicker">{t.kicker}</span>
-          <h1 className="display scan-title">{tagMode ? tt.title : t.title}</h1>
-        </div>
+        <h1 className="display">{tagMode ? tt.title : t.title}</h1>
       </header>
 
-      <div className="scan-meter rise" style={{ ["--i" as string]: 1 }}>
-        <div className="scan-cells">
+      <div className="scan-meter">
+        <div className="scan-cells" aria-hidden>
           {players.map((p) => (
             <span key={p.playerId} className={`cell tc-${p.teamId} ${p.status === "profiled" ? "on" : ""}`} />
           ))}
         </div>
-        <span className="kicker">{(tagMode ? tt.progress : t.progress)(doneCount, players.length)}</span>
+        <span className="label">{(tagMode ? tt.progress : t.progress)(doneCount, players.length)}</span>
       </div>
 
       {subject && (
-        <section
-          className={`hud mission tc-${subject.teamId} rise ${subject.status === "profiled" ? "is-done" : ""}`}
-          style={{ ["--i" as string]: 2 }}
-        >
-          <div className="mission-head">
-            <span className="kicker">{t.mission}</span>
-            {!tagMode && (
-              <span className={`ai-chip ai-${ai}`} title={ai === "failed" ? t.aiFailed : undefined}>
-                <span className="dot" />
-                {ai === "loading" ? t.aiLoading : ai === "ready" ? t.aiReady : t.aiFailed}
-              </span>
+        <section className={`mission tc-${subject.teamId}`} aria-label={t.mission}>
+          <span className="mission-verb">
+            {subject.status === "profiled" ? (
+              <>
+                <IconCheck size={20} /> {t.missionDone}
+                {tagMode && subject.tagId !== null && ` #${subject.tagId}`}
+              </>
+            ) : (
+              t.scanVerb
             )}
-            {tagMode && subject.tagId !== null && <span className="tag-chip display">#{subject.tagId}</span>}
-          </div>
-          <div className="mission-target">
-            <Avatar p={subject} />
-            <div className="mission-name">
-              <span className="mission-verb">
-                {subject.status === "profiled" ? t.missionDone : t.scanVerb}
-              </span>
-              <span className="display">{subject.nickname}</span>
-            </div>
-            {subject.status === "profiled" && (
-              <span className="mission-check">
-                <IconCheck size={22} />
-              </span>
-            )}
-          </div>
+          </span>
+          <h2 className="display">{subject.nickname}</h2>
           {subject.status === "profiled" ? (
             <>
-              <p className="mission-hint">{t.helpOthers}</p>
-              <button className="btn ghost small" onClick={() => void open(subject)}>
+              <p>{t.helpOthers}</p>
+              <button className="btn small" onClick={() => void open(subject)}>
                 <IconScan size={18} /> {t.rescan}
               </button>
             </>
           ) : (
             <>
-              <p className="mission-hint">{(tagMode ? tt.missionHint : t.missionHint)(subject.nickname)}</p>
-              <button
-                className="btn primary big mission-go"
-                onClick={() => void open(subject)}
-                disabled={blocked}
-              >
-                <IconScan size={22} /> {tagMode ? tt.openCamera : t.openCamera}
+              <p>{(tagMode ? tt.missionHint : t.missionHint)(subject.nickname)}</p>
+              <button className="btn primary big mission-go" onClick={() => void open(subject)} disabled={blocked}>
+                <IconScan size={24} /> {tagMode ? tt.openCamera : t.openCamera}
               </button>
+              {!tagMode && ai !== "ready" && (
+                <p className={`ai-chip ai-${ai}`}>
+                  <span className="dot" />
+                  {ai === "loading" ? t.aiLoading : t.aiFailed}
+                </p>
+              )}
             </>
           )}
         </section>
       )}
 
       {self && (
-        <section
-          className={`hud you-card rise ${self.status === "profiled" ? "is-done" : ""}`}
-          style={{ ["--i" as string]: 3 }}
-        >
-          <div className="you-icon">
-            {self.status === "profiled" ? <IconCheck size={20} /> : <span className="pulse" />}
-          </div>
-          <div className="you-body">
-            <span className="kicker">{t.yourTurn}</span>
-            {self.status === "profiled" ? (
-              <strong>{tagMode && self.tagId !== null ? tt.youDone(self.tagId) : t.youDone}</strong>
-            ) : (
-              <>
-                {scanner && <strong>{t.scannedBy(scanner.nickname)}</strong>}
-                <p>{tagMode ? tt.poseHint : t.poseHint}</p>
-              </>
-            )}
-          </div>
+        <section className="you-card">
+          {self.status === "profiled" ? (
+            <>
+              <IconCheck size={26} />
+              <h3>{tagMode && self.tagId !== null ? tt.youDone(self.tagId) : t.youDone}</h3>
+            </>
+          ) : (
+            <div>
+              <h3>{scanner ? t.scannedBy(scanner.nickname) : t.yourTurn}</h3>
+              <p>{tagMode ? tt.poseHint : t.poseHint}</p>
+            </div>
+          )}
         </section>
       )}
 
-      <section className="hud roster rise" style={{ ["--i" as string]: 4 }}>
-        <span className="kicker">{t.roster}</span>
+      <section className="roster">
+        <h3>{t.roster}</h3>
         <ul>
           {players.map((p) => {
             const isMe = p.playerId === me;
             const done = p.status === "profiled";
             return (
-              <li
-                key={p.playerId}
-                className={`tc-${p.teamId} ${done ? "is-done" : ""} ${p.connected ? "" : "is-off"}`}
-              >
+              <li key={p.playerId} className={`tc-${p.teamId} ${p.connected ? "" : "is-off"}`}>
                 <Avatar p={p} />
                 <span className="roster-name">
                   {p.nickname}
@@ -200,18 +171,14 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
                 </span>
                 {done ? (
                   <span className="roster-ok">
-                    <IconCheck size={14} /> {tagMode && p.tagId !== null ? `#${p.tagId}` : t.done}
+                    <IconCheck size={16} /> {tagMode && p.tagId !== null ? `#${p.tagId}` : t.done}
                   </span>
                 ) : !p.connected ? (
                   <span className="roster-wait">{t.offline}</span>
                 ) : isMe ? (
                   <span className="roster-wait">{t.waiting}</span>
                 ) : (
-                  <button
-                    className="btn small roster-scan"
-                    onClick={() => void open(p)}
-                    disabled={blocked}
-                  >
+                  <button className="btn small" onClick={() => void open(p)} disabled={blocked}>
                     {t.scanThis}
                   </button>
                 )}
@@ -221,15 +188,15 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
         </ul>
       </section>
 
-      <footer className="scan-notes rise" style={{ ["--i" as string]: 5 }}>
+      <footer className="scan-notes">
         <p>
           <IconShield size={16} /> {tagMode ? tt.privacy : t.privacy}
         </p>
-        <p className="warn">
+        <p>
           <IconWarn size={16} /> {vi.safety}
         </p>
         {isHost && (
-          <button className="btn ghost small" onClick={() => void cancel()}>
+          <button className="btn quiet" onClick={() => void cancel()}>
             {t.cancelMatch}
           </button>
         )}

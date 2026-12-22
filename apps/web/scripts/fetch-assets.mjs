@@ -14,6 +14,11 @@ const MODELS = [
     license: "Apache-2.0 (Google MediaPipe)",
   },
   {
+    file: "efficientdet_lite0.tflite",
+    url: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/latest/efficientdet_lite0.tflite",
+    license: "Apache-2.0 (Google MediaPipe)",
+  },
+  {
     file: "mobilenet_v3_small.tflite",
     url: "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/mobilenet_v3_small.tflite",
     license: "Apache-2.0 (Google MediaPipe)",

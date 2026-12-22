@@ -40,7 +40,7 @@ export async function createGameEmbedder(delegate: Delegate): Promise<Embedder> 
   const parts = mobilenet ? [colorEmbedder, mobilenet] : [colorEmbedder];
   return {
     id: "combo",
-    version: `game-v1:${parts.map((p) => p.version).join("+")}`,
+    version: `game-v2:${parts.map((p) => p.version).join("+")}`,
     embed(crop) {
       // Both parts read the shared crop synchronously.
       const vectors = parts.map((p) => p.embed(crop));

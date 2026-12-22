@@ -22,6 +22,8 @@ export interface FusionInput {
   candidates: readonly FusionCandidate[];
   maxRangeM: number;
   now: number;
+  /** Distance judged from the target's size in the picture (range.ts); null or omitted when unknown. */
+  visualRangeM?: number | null;
   params?: Partial<FusionParams>;
 }
 
@@ -36,9 +38,13 @@ export interface FusionScore {
   fused: number;
 }
 
-/** `no-target` is decided before fusion: the shooter's phone saw nobody in the crosshair. */
+/**
+ * `no-target` is decided before fusion (the shooter's phone saw nobody in the crosshair), `protected` after it (the
+ * target has just respawned).
+ */
 export type RejectReason =
   | "no-target"
+  | "protected"
   | "no-candidates"
   | "out-of-view"
   | "low-confidence"
@@ -71,6 +77,24 @@ export function geoLikelihood(
   const delta = angleDiffDeg(shooter.headingDeg, bearingDeg(shooter, target));
   const geo = Math.exp(-((delta / sigma) ** 2));
   return geo < params.minGeo ? 0 : geo;
+}
+
+/**
+ * How well the GPS distance agrees with the distance judged from the picture, in [minRange, 1]. Neutral (1) when either
+ * is unknown. GPS error and the ±40 % of the visual estimate both widen the tolerance.
+ */
+export function rangeLikelihood(
+  shooter: GeoPose | null,
+  target: GeoPose | null,
+  visualM: number | null | undefined,
+  now: number,
+  params: FusionParams = DEFAULT_FUSION_PARAMS,
+): number {
+  if (visualM === null || visualM === undefined) return 1;
+  if (!usablePose(shooter, now, params) || !usablePose(target, now, params)) return 1;
+  const sigma = Math.hypot(shooter.accuracyM, target.accuracyM) + 0.4 * visualM;
+  const delta = distanceM(shooter, target) - visualM;
+  return Math.max(params.minRange, Math.exp(-((delta / sigma) ** 2)));
 }
 
 /** Per-candidate inputs once re-ID and geo have been computed. */
@@ -108,7 +132,9 @@ export function scoreCandidates(input: FusionInput): FusionScore[] {
     playerId: c.playerId,
     isEnemy: c.isEnemy,
     reid: maxCosine(input.shot, c.profile),
-    geo: geoLikelihood(input.shooterPose, c.geoPose, input.maxRangeM, input.now, params),
+    geo:
+      geoLikelihood(input.shooterPose, c.geoPose, input.maxRangeM, input.now, params) *
+      rangeLikelihood(input.shooterPose, c.geoPose, input.visualRangeM, input.now, params),
   }));
   return fuseScores(raw, params);
 }

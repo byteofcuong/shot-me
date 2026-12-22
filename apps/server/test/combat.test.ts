@@ -1,6 +1,7 @@
-import { COUNTDOWN_SEC, MAX_HP, WEAPONS, type GeoPose, type ShotClaim } from "@shot-me/shared";
+import { BUY_SEC, MAX_HP, SHOT_BURST_MS, SPAWN_PROTECT_MS, WEAPONS, type GeoPose, type ShotClaim, type WeaponId } from "@shot-me/shared";
 import { describe, expect, it } from "vitest";
-import { fireShot, reload, type ShotContext } from "../src/rules/combat.js";
+import { damageTo, fireShot, reload, type ShotContext } from "../src/rules/combat.js";
+import { fullMagazine } from "../src/rules/economy.js";
 import {
   createRoom,
   joinRoom,
@@ -15,7 +16,7 @@ import {
 } from "../src/rules/engine.js";
 
 const T0 = 1_000_000;
-const LIVE = T0 + COUNTDOWN_SEC * 1000;
+const LIVE = T0 + BUY_SEC * 1000;
 const DIM = 16;
 const ids = (n: number) => ({ playerId: `p${n}`, token: `token-${n}-xxxxxxxxxxxxxxxx` });
 
@@ -32,7 +33,7 @@ function liveRoom(n = 4, settings: Partial<Room["settings"]> = {}): { room: Room
   let room = createRoom("ABCD", "P1", ids(1), T0);
   for (let i = 2; i <= n; i++) room = ok(joinRoom(room, `P${i}`, ids(i), T0 + i));
   room = { ...room, settings: { ...room.settings, ...settings } };
-  for (const p of room.players) room = ok(setReady(room, p.playerId, true));
+  for (const p of room.players) room = ok(setReady(room, p.playerId, true, T0));
   room = ok(startMatch(room, "p1"));
   for (const a of room.scanAssignments)
     room = ok(submitProfile(room, a.scannerId, a.subjectId, "v1", DIM, T0));
@@ -42,6 +43,14 @@ function liveRoom(n = 4, settings: Partial<Room["settings"]> = {}): { room: Room
   return { room, ctx: { profiles, poses: new Map() } };
 }
 
+const patch = (room: Room, id: string, over: Partial<Room["players"][number]>): Room => ({
+  ...room,
+  players: room.players.map((p) => (p.playerId === id ? { ...p, ...over } : p)),
+});
+/** Hands a player a primary weapon without going through the shop. */
+const arm = (room: Room, id: string, primary: WeaponId): Room =>
+  patch(room, id, { primary, magazines: { pistol: fullMagazine("pistol"), [primary]: fullMagazine(primary) } });
+
 let seq = 0;
 function shot(target: number | null, over: Partial<ShotClaim> = {}): ShotClaim {
   return {
@@ -49,7 +58,7 @@ function shot(target: number | null, over: Partial<ShotClaim> = {}): ShotClaim {
     weaponId: "pistol",
     t: over.t ?? LIVE,
     targetEmbedding: target === null ? null : look(target),
-    bbox: target === null ? null : { x: 0.4, y: 0.1, w: 0.2, h: 0.8 },
+    bbox: target === null ? null : { x: 0.4, y: 0.1, w: 0.2, h: 0.8 }, // ~1.7 m away: no falloff
     hitZone: target === null ? null : "torso",
     geoPose: null,
     tagId: null,
@@ -72,14 +81,15 @@ describe("firing", () => {
         data: expect.objectContaining({
           shooterId: "p1",
           targetId: "p2",
-          damage: 50,
+          damage: 44,
+          absorbed: 0,
           hitZone: "head",
-          hp: 50,
+          hp: 56,
         }),
       },
     ]);
     expect(r.ammo).toEqual({ weaponId: "pistol", ammo: WEAPONS.pistol.magazine - 1, reloadEndsAt: null });
-    expect(toSnapshot(next, LIVE).players.find((p) => p.playerId === "p2")!.vitals.hp).toBe(50);
+    expect(toSnapshot(next, LIVE).players.find((p) => p.playerId === "p2")!.vitals.hp).toBe(56);
   });
 
   it("a miss costs a round, tells only the shooter, and is not broadcast", () => {
@@ -100,7 +110,8 @@ describe("firing", () => {
   });
 
   it("drops duplicates, stale claims and shots faster than the fire rate (I4, I17)", () => {
-    const { room, ctx } = liveRoom();
+    const { room: base, ctx } = liveRoom();
+    const room = arm(base, "p1", "rifle");
     const first = shot(2, { weaponId: "rifle" });
     const after = ok(fireShot(room, "p1", first, ctx, LIVE));
     expect(fireShot(after, "p1", { ...first }, ctx, LIVE + 1000)).toEqual({
@@ -123,16 +134,74 @@ describe("firing", () => {
     );
   });
 
+  it("accepts a bunch of delayed shots, but not a forged stream above the fire rate (I17)", () => {
+    const { room: base, ctx } = liveRoom(2);
+    const step = WEAPONS.smg.fireRateMs;
+    const volley = (count: number) => {
+      let room = arm(base, "p1", "smg");
+      let accepted = 0;
+      for (let i = 0; i < count; i++) {
+        // Fired on time, all arriving in the same millisecond.
+        const r = fireShot(room, "p1", shot(null, { weaponId: "smg", t: LIVE - 1000 + i * step }), ctx, LIVE);
+        if (r.ok) {
+          room = r.room;
+          accepted++;
+        }
+      }
+      return accepted;
+    };
+    expect(volley(5)).toBe(5);
+    expect(volley(32)).toBeLessThan(20);
+  });
+
+  it("accepts two shots of a slow gun that a stall delivered together (I17)", () => {
+    for (const weaponId of ["shotgun", "sniper"] as const) {
+      const { room: base, ctx } = liveRoom(2);
+      const first = fireShot(arm(base, "p1", weaponId), "p1", shot(null, { weaponId, t: LIVE - WEAPONS[weaponId].fireRateMs }), ctx, LIVE);
+      expect(fireShot(ok(first), "p1", shot(null, { weaponId, t: LIVE }), ctx, LIVE).ok, weaponId).toBe(true);
+    }
+  });
+
+  it("nobody sustains more than the fire rate, however the claims are timed (I17)", () => {
+    const { room: base, ctx } = liveRoom(2);
+    const rate = WEAPONS.pistol.fireRateMs;
+    const seconds = 60;
+    let room = base;
+    let accepted = 0;
+    for (let now = LIVE; now < LIVE + seconds * 1000; now += rate * 0.8) {
+      room = patch(room, "p1", { magazines: { pistol: { ...player(room, "p1").magazines.pistol!, ammo: 12, reloadEndsAt: null } } });
+      const r = fireShot(room, "p1", shot(null, { t: now }), ctx, now);
+      if (r.ok) {
+        room = r.room;
+        accepted++;
+      }
+    }
+    expect(accepted).toBeLessThanOrEqual((seconds * 1000 + SHOT_BURST_MS) / rate + 1);
+  });
+
+  it("refuses a target that looks far beyond the weapon's range, even without GPS", () => {
+    const { room, ctx } = liveRoom(2);
+    const far = fireShot(room, "p1", shot(2, { bbox: { x: 0.5, y: 0.5, w: 0.01, h: 0.02 } }), ctx, LIVE); // ~66 m
+    expect(far.ok && far.combat[0]).toMatchObject({ name: "ShotRejected", data: { reason: "out-of-view" } });
+  });
+
+  it("refuses shots after the deadline, before the tick that ends the round", () => {
+    const { room, ctx } = liveRoom(2);
+    const end = room.phaseEndsAt!;
+    expect(fireShot(room, "p1", shot(2, { t: end - 1 }), ctx, end - 1).ok).toBe(true);
+    expect(fireShot(room, "p1", shot(2, { t: end }), ctx, end)).toEqual({ ok: false, error: "bad-state" });
+  });
+
   it("reloads by itself when empty and refuses shots until it is done (I18)", () => {
     const { room: start, ctx } = liveRoom(2);
-    let room = start;
+    let room = arm(start, "p1", "sniper");
     let t = LIVE;
     for (let i = 0; i < WEAPONS.sniper.magazine; i++) {
       const r = fireShot(room, "p1", shot(null, { weaponId: "sniper", t }), ctx, t);
       room = ok(r);
       t += WEAPONS.sniper.fireRateMs;
     }
-    const empty = player(room, "p1").magazines.sniper;
+    const empty = player(room, "p1").magazines.sniper!;
     expect(empty.ammo).toBe(0);
     expect(empty.reloadEndsAt).not.toBeNull();
     expect(fireShot(room, "p1", shot(null, { weaponId: "sniper", t }), ctx, t)).toEqual({
@@ -145,7 +214,9 @@ describe("firing", () => {
   });
 
   it("starts a manual reload only when the magazine is not full", () => {
-    const { room, ctx } = liveRoom(2);
+    const { room: base, ctx } = liveRoom(2);
+    const room = arm(base, "p1", "rifle");
+    expect(reload(base, "p1", "rifle", LIVE)).toEqual({ ok: false, error: "not-owned" });
     expect(reload(room, "p1", "rifle", LIVE).ammo).toEqual({
       weaponId: "rifle",
       ammo: 30,
@@ -159,73 +230,136 @@ describe("firing", () => {
 
   it("refuses shots outside a live match", () => {
     const { room, ctx } = liveRoom(2);
-    expect(fireShot({ ...room, state: "countdown" }, "p1", shot(2), ctx, LIVE)).toEqual({
-      ok: false,
-      error: "bad-state",
-    });
+    for (const state of ["buying", "round-over", "ended"] as const)
+      expect(fireShot({ ...room, state }, "p1", shot(2), ctx, LIVE)).toEqual({ ok: false, error: "bad-state" });
+  });
+
+  it("refuses a weapon the player does not carry (I23)", () => {
+    const { room, ctx } = liveRoom(2);
+    expect(fireShot(room, "p1", shot(2, { weaponId: "sniper" }), ctx, LIVE)).toEqual({ ok: false, error: "not-owned" });
   });
 });
 
-describe("kills, respawn and the end of a match", () => {
-  /** Sniper head shot = 160 damage: one-shot kill. */
-  const headshot = (target: number, t = LIVE) => shot(target, { weaponId: "sniper", hitZone: "head", t });
+describe("damage (I24)", () => {
+  const bare = { vest: 0, helmet: false };
 
-  it("kills once at 0 hp, scores for the team, and the dead can neither shoot nor be hit (I2, I6)", () => {
-    const { room, ctx } = liveRoom();
+  it("falls off with distance, and treats a body cut by the frame as close", () => {
+    const at = (m: number | null) => damageTo(bare, WEAPONS.shotgun, "torso", m).damage;
+    expect(at(null)).toBe(WEAPONS.shotgun.damage);
+    expect(at(2)).toBe(WEAPONS.shotgun.damage);
+    expect(at(8)).toBeLessThan(at(5));
+    expect(at(100)).toBe(Math.round(WEAPONS.shotgun.damage * WEAPONS.shotgun.minDamageFactor));
+  });
+
+  it("a vest takes half of body damage until it breaks, and nothing of head damage", () => {
+    expect(damageTo({ vest: 50, helmet: false }, WEAPONS.rifle, "torso", null)).toEqual({ damage: 26, absorbed: 13 });
+    expect(damageTo({ vest: 5, helmet: false }, WEAPONS.rifle, "torso", null)).toEqual({ damage: 26, absorbed: 5 });
+    expect(damageTo({ vest: 50, helmet: false }, WEAPONS.rifle, "head", null)).toEqual({ damage: 52, absorbed: 0 });
+    expect(damageTo({ vest: 50, helmet: true }, WEAPONS.rifle, "head", null)).toEqual({ damage: 34, absorbed: 0 });
+  });
+
+  it("wears the vest down and reports when it breaks", () => {
+    const { room: base, ctx } = liveRoom(2);
+    const room = patch(base, "p2", { vest: 10 });
+    const r = fireShot(room, "p1", shot(2), ctx, LIVE);
+    expect(r.ok && r.combat[0]).toMatchObject({ data: { damage: 22, absorbed: 10, vestBroken: true, hp: 88 } });
+    expect(player(ok(r), "p2")).toMatchObject({ vest: 0, hp: 88 });
+    expect(player(ok(r), "p1").damage).toBe(22);
+  });
+});
+
+describe("kills and lives", () => {
+  /** Sniper head shot = 190 damage: one-shot kill. */
+  const headshot = (target: number, t = LIVE) => shot(target, { weaponId: "sniper", hitZone: "head", t });
+  const withSnipers = (n: number, settings: Partial<Room["settings"]> = {}) => {
+    const { room, ctx } = liveRoom(n, settings);
+    return { room: arm(arm(room, "p1", "sniper"), "p2", "sniper"), ctx };
+  };
+
+  it("takes one life, pays the killer, and the dead can neither shoot nor be hit (I2, I6)", () => {
+    const { room, ctx } = withSnipers(4);
     const r = fireShot(room, "p1", headshot(2), ctx, LIVE);
     const next = ok(r);
-    const victim = player(next, "p2");
-    expect(victim).toMatchObject({
+    expect(player(next, "p2")).toMatchObject({
       status: "dead",
       hp: 0,
+      lives: 2,
       deaths: 1,
       respawnAt: LIVE + next.settings.respawnSec * 1000,
     });
-    expect(player(next, "p1").kills).toBe(1);
-    expect(next.scores).toEqual({ red: 1, blue: 0 });
-    expect(r.ok && r.combat.map((e) => e.name)).toEqual(["Hit", "Kill"]);
-
-    expect(fireShot(next, "p2", shot(1, { t: LIVE + 100 }), ctx, LIVE + 100)).toEqual({
-      ok: false,
-      error: "not-alive",
+    expect(player(next, "p1")).toMatchObject({ kills: 1, damage: MAX_HP, money: 800 + 250 + 100 });
+    expect(next.scores).toEqual({ red: 0, blue: 0 }); // rounds, not kills
+    expect(r.ok && r.combat[1]).toEqual({
+      name: "Kill",
+      data: {
+        killerId: "p1",
+        victimId: "p2",
+        weaponId: "sniper",
+        headshot: true,
+        firstBlood: true,
+        multiKill: 1,
+        eliminated: false,
+        reward: 350,
+        assistIds: [],
+      },
     });
+    expect(fireShot(next, "p2", shot(1, { t: LIVE + 100 }), ctx, LIVE + 100)).toEqual({ ok: false, error: "not-alive" });
     const again = fireShot(next, "p3", shot(2, { t: LIVE + 100 }), ctx, LIVE + 100);
     expect(again.ok && again.combat.some((e) => e.name === "Kill")).toBe(false);
   });
 
-  it("respawns after respawnSec with full hp and ammo", () => {
-    const { room, ctx } = liveRoom();
+  it("chains multi-kills inside the window, and pays assists", () => {
+    const { room: base, ctx } = withSnipers(4);
+    let room = ok(fireShot(base, "p3", shot(4, { hitZone: "head" }), ctx, LIVE)); // p3 softens p4: 44
+    room = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
+    const t = LIVE + 2000;
+    const r = fireShot(room, "p1", headshot(4, t), ctx, t);
+    expect(r.ok && r.combat[1]).toMatchObject({ data: { multiKill: 2, firstBlood: false, assistIds: ["p3"] } });
+    expect(player(ok(r), "p3")).toMatchObject({ assists: 1, money: 900 });
+    const slow = LIVE + 60_000;
+    const alone = fireShot(room, "p1", headshot(4, slow), ctx, slow);
+    expect(alone.ok && alone.combat[1]).toMatchObject({ data: { multiKill: 1 } });
+  });
+
+  it("respawns with full hp and ammo, protected until the time is up or the first shot", () => {
+    const { room, ctx } = withSnipers(2);
     const dead = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
     const at = player(dead, "p2").respawnAt!;
-    expect(ok(tick(dead, at - 1)).players.find((p) => p.playerId === "p2")!.status).toBe("dead");
+    expect(player(ok(tick(dead, at - 1)), "p2").status).toBe("dead");
     const r = tick(dead, at);
-    const back = player(ok(r), "p2");
-    expect(back).toMatchObject({ status: "alive", hp: MAX_HP, respawnAt: null });
-    expect(back.magazines.sniper.ammo).toBe(WEAPONS.sniper.magazine);
+    const back = ok(r);
+    expect(player(back, "p2")).toMatchObject({ status: "alive", hp: MAX_HP, respawnAt: null, protectedUntil: at + SPAWN_PROTECT_MS });
+    expect(player(back, "p2").magazines.sniper!.ammo).toBe(WEAPONS.sniper.magazine);
     expect(r.ok && r.combat).toEqual([{ name: "Respawned", data: { playerId: "p2" } }]);
+
+    const early = fireShot(back, "p1", headshot(2, at + 100), ctx, at + 100);
+    expect(early.ok && early.combat[0]).toMatchObject({ name: "ShotRejected", data: { reason: "protected" } });
+    const shotBack = fireShot(back, "p2", shot(null, { t: at + 100 }), ctx, at + 100);
+    expect(shotBack.ok && shotBack.quiet).toBe(false); // the shield visibly drops
+    expect(player(ok(shotBack), "p2").protectedUntil).toBeNull();
+    expect(player(ok(tick(back, at + SPAWN_PROTECT_MS)), "p2").protectedUntil).toBeNull();
   });
 
-  it("ends the match at killTarget in the same step, with the winner (I19)", () => {
-    const { room, ctx } = liveRoom(2, { killTarget: 1 });
+  it("ends the round when a team is out of lives, in the same step as the kill", () => {
+    const { room, ctx } = withSnipers(2, { livesPerRound: 1 });
     const r = fireShot(room, "p1", headshot(2), ctx, LIVE);
-    const next = ok(r);
-    expect(next.state).toBe("ended");
-    expect(next.winner).toBe("red");
-    expect(r.ok && r.events.map((e) => e.state)).toEqual(["ended"]);
+    expect(ok(r)).toMatchObject({
+      state: "round-over",
+      scores: { red: 1, blue: 0 },
+      lastRound: { round: 1, winner: "red", reason: "eliminated" },
+    });
+    expect(player(ok(r), "p2").respawnAt).toBeNull();
+    expect(r.ok && r.combat[1]).toMatchObject({ data: { eliminated: true } });
+    expect(r.ok && r.events.map((e) => e.state)).toEqual(["round-over"]);
   });
 
-  it("ends on time: more kills wins, equal is a draw", () => {
-    const { room, ctx } = liveRoom();
-    const end = room.endsAt!;
-    expect(ok(tick(room, end)).winner).toBe("draw");
-    const scored = ok(fireShot(room, "p2", headshot(1), ctx, LIVE));
-    expect(ok(tick(scored, end))).toMatchObject({ state: "ended", winner: "blue" });
-  });
-
-  it("ends when a whole team leaves during the match", () => {
-    const { room } = liveRoom(2);
-    const next = ok(leaveRoom(room, "p2", LIVE + 1000));
-    expect(next).toMatchObject({ state: "ended", winner: "red" });
+  it("ends the match when a whole team leaves, and the round when only eliminated players remain", () => {
+    const { room, ctx } = withSnipers(4, { livesPerRound: 1 });
+    const gone = ok(leaveRoom(ok(leaveRoom(room, "p2", LIVE)), "p4", LIVE));
+    expect(gone).toMatchObject({ state: "ended", winner: "red" });
+    const down = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
+    expect(down.state).toBe("live");
+    expect(ok(leaveRoom(down, "p4", LIVE + 10))).toMatchObject({ state: "round-over", scores: { red: 1, blue: 0 } });
   });
 });
 
@@ -262,5 +396,20 @@ describe("geo gate", () => {
       LIVE,
     );
     expect(facingNorth.ok && facingNorth.combat[0]).toMatchObject({ name: "Hit" });
+  });
+
+  it("the size of the target settles look-alikes at different distances", () => {
+    const { room, ctx } = liveRoom(4);
+    // p2 and p4 dress the same; p2 is ~4 m north, p4 ~22 m north. GPS is exact enough to tell them apart.
+    const profiles = new Map(ctx.profiles).set("p4", [look(2)]);
+    const near = { ...pose(10.000036, 106.0), accuracyM: 3 };
+    const far = { ...pose(10.0002, 106.0), accuracyM: 3 };
+    const poses = new Map([["p2", near], ["p4", far]]);
+    const geoPose = { ...pose(10.0, 106.0, 0), accuracyM: 3 };
+    const fire = (h: number) => {
+      const r = fireShot(room, "p1", shot(2, { geoPose, bbox: { x: 0.4, y: 0.3, w: 0.1, h } }), { profiles, poses }, LIVE);
+      return r.ok && r.combat[0]!.name === "Hit" ? r.combat[0]!.data.targetId : r;
+    };
+    expect(fire(0.33)).toBe("p2");
   });
 });

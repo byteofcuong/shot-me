@@ -4,13 +4,20 @@
  * Names and transitions follow docs/ontology.md.
  */
 import {
+  ABANDONED_ROOM_SEC,
+  BUY_SEC,
   COUNTDOWN_SEC,
   DEFAULT_MATCH_SETTINGS,
+  DEFAULT_SIDEARM,
+  ECONOMY,
   MAX_HP,
-  WEAPONS,
+  ROUND_OVER_SEC,
+  SPAWN_PROTECT_MS,
+  maxRounds,
   MAX_PLAYERS_PER_ROOM,
   MAX_PLAYERS_PER_TEAM,
   RECONNECT_GRACE_SEC,
+  type AmmoState,
   type ErrorCode,
   type Hit,
   type Kill,
@@ -21,16 +28,21 @@ import {
   type PublicPlayer,
   type Respawned,
   type RoomSnapshot,
+  type RoundResult,
   type ScanAssignment,
   type ShotRejected,
   type TeamId,
   type WeaponId,
 } from "@shot-me/shared";
+import { payRound, refill } from "./economy.js";
 
 export interface Magazine {
   ammo: number;
   reloadEndsAt: number | null;
+  /** `t` of the last accepted shot, by the shooter's estimate of server time. */
   lastShotAt: number | null;
+  /** Server time by which the shots so far would be used up at the weapon's fire rate. */
+  paidUntil: number;
 }
 
 export interface PlayerRecord {
@@ -44,12 +56,29 @@ export interface PlayerRecord {
   connected: boolean;
   disconnectedAt: number | null;
   joinedAt: number;
-  // ---- match vitals (reset when a match goes live) ----
+  // ---- this round (reset when `buying` starts) ----
   hp: number;
+  /** Lives left this round, the current one included. */
+  lives: number;
+  respawnAt: number | null;
+  protectedUntil: number | null;
+  /** Damage taken in the current life, by shooter: decides assists. */
+  damageBy: Record<string, number>;
+  /** Running multi-kill chain. */
+  chain: { kills: number; lastAt: number };
+  // ---- this match ----
   kills: number;
   deaths: number;
-  respawnAt: number | null;
-  magazines: Record<WeaponId, Magazine>;
+  assists: number;
+  damage: number;
+  money: number;
+  primary: WeaponId | null;
+  sidearm: WeaponId;
+  vest: number;
+  helmet: boolean;
+  medkits: number;
+  /** One per carried weapon. */
+  magazines: Partial<Record<WeaponId, Magazine>>;
   /** Last shot ids, to drop duplicates (ontology I4). */
   recentShots: string[];
   /** `apriltag` mode: TagBinding, scanned during `scanning`, cleared in the lobby (I20). */
@@ -62,8 +91,15 @@ export interface Room {
   state: MatchState;
   settings: MatchSettings;
   players: PlayerRecord[];
-  countdownEndsAt: number | null;
-  endsAt: number | null;
+  /** 1-based; 0 before the first round. */
+  round: number;
+  /** End of the running timed state (`buying`, `live`, `round-over`). */
+  phaseEndsAt: number | null;
+  lastRound: RoundResult | null;
+  /** Consecutive rounds each team has lost. */
+  lossStreak: Record<TeamId, number>;
+  /** Nobody has been killed yet this round. */
+  noKillsYet: boolean;
   /** Who should scan whom; only meaningful during `scanning`. */
   scanAssignments: ScanAssignment[];
   /**
@@ -72,6 +108,7 @@ export interface Room {
    */
   embedderVersion: string | null;
   embeddingDim: number | null;
+  /** Rounds won. */
   scores: Record<TeamId, number>;
   winner: TeamId | "draw" | null;
 }
@@ -115,7 +152,7 @@ export const teamOf = (room: Room, teamId: TeamId): PlayerRecord[] => active(roo
 export const isEmpty = (room: Room): boolean => active(room).length === 0;
 
 export function stateChange(room: Room): MatchStateChanged {
-  return { state: room.state, countdownEndsAt: room.countdownEndsAt, endsAt: room.endsAt };
+  return { state: room.state, round: room.round, phaseEndsAt: room.phaseEndsAt };
 }
 
 function uniqueNickname(room: Room, wanted: string): string {
@@ -143,14 +180,40 @@ function newPlayer(room: Room | null, nickname: string, ids: Ids, teamId: TeamId
   };
 }
 
-export const fullMagazines = (): Record<WeaponId, Magazine> => ({
-  pistol: { ammo: WEAPONS.pistol.magazine, reloadEndsAt: null, lastShotAt: null },
-  rifle: { ammo: WEAPONS.rifle.magazine, reloadEndsAt: null, lastShotAt: null },
-  sniper: { ammo: WEAPONS.sniper.magazine, reloadEndsAt: null, lastShotAt: null },
+/** A player's match state before anyone has bought or shot anything. */
+function freshVitals() {
+  const p = {
+    hp: MAX_HP,
+    lives: DEFAULT_MATCH_SETTINGS.livesPerRound,
+    respawnAt: null,
+    protectedUntil: null,
+    damageBy: {},
+    chain: { kills: 0, lastAt: 0 },
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    damage: 0,
+    money: ECONOMY.start,
+    ...startingGear(),
+    magazines: {},
+    recentShots: [] as string[],
+  };
+  refill(p as unknown as PlayerRecord);
+  return p;
+}
+
+const startingGear = () => ({
+  primary: null as WeaponId | null,
+  sidearm: DEFAULT_SIDEARM,
+  vest: 0,
+  helmet: false,
+  medkits: 0,
 });
 
-function freshVitals() {
-  return { hp: MAX_HP, kills: 0, deaths: 0, respawnAt: null, magazines: fullMagazines(), recentShots: [] as string[] };
+/** AmmoState of a weapon the player carries. */
+export function ammoState(p: PlayerRecord, weaponId: WeaponId): AmmoState {
+  const mag = p.magazines[weaponId]!;
+  return { weaponId, ammo: mag.ammo, reloadEndsAt: mag.reloadEndsAt };
 }
 
 /** Host goes to the earliest-joined connected player, else the earliest-joined active one. */
@@ -168,15 +231,22 @@ export function createRoom(roomCode: string, nickname: string, ids: Ids, now: nu
     state: "lobby",
     settings: { ...DEFAULT_MATCH_SETTINGS },
     players: [newPlayer(null, nickname, ids, "red", now)],
-    countdownEndsAt: null,
-    endsAt: null,
+    ...noRounds(),
     scanAssignments: [],
     embedderVersion: null,
     embeddingDim: null,
-    scores: { red: 0, blue: 0 },
-    winner: null,
   };
 }
+
+const noRounds = () => ({
+  round: 0,
+  phaseEndsAt: null,
+  lastRound: null,
+  lossStreak: { red: 0, blue: 0 },
+  noKillsYet: true,
+  scores: { red: 0, blue: 0 },
+  winner: null,
+});
 
 export function joinRoom(room: Room, nickname: string, ids: Ids, now: number): Result {
   if (room.state !== "lobby") return fail("bad-state");
@@ -199,7 +269,7 @@ export function resumeSession(room: Room, token: string): Result & { playerId?: 
   return { ...done(next), playerId: p.playerId };
 }
 
-function withPlayer(room: Room, playerId: string, fn: (room: Room, p: PlayerRecord) => Result): Result {
+export function withPlayer(room: Room, playerId: string, fn: (room: Room, p: PlayerRecord) => Result): Result {
   const next = clone(room);
   const p = next.players.find((x) => x.playerId === playerId && x.status !== "left");
   if (!p) return fail("not-in-room");
@@ -216,14 +286,15 @@ export function leaveRoom(room: Room, playerId: string, now: number): Result {
     if (next.hostId === playerId) next.hostId = "";
     migrateHost(next);
     if (next.state === "scanning") return done(next, settleScanning(next, now));
-    const teamGone = teamOf(next, "red").length === 0 || teamOf(next, "blue").length === 0;
-    if (teamGone && next.state === "countdown") {
-      resetToLobby(next);
-      return done(next, [stateChange(next)]);
-    }
-    if (teamGone && next.state === "live") {
-      endMatch(next, teamOf(next, "red").length > 0 ? "red" : "blue");
-      return done(next, [stateChange(next)]);
+    if (next.state === "buying" || next.state === "live" || next.state === "round-over") {
+      const [red, blue] = [teamOf(next, "red").length, teamOf(next, "blue").length];
+      if (red === 0 || blue === 0) {
+        // A match already won stays won, even if the winners are the ones who walk off.
+        const decided = Math.max(next.scores.red, next.scores.blue) >= next.settings.roundsToWin;
+        endMatch(next, decided ? undefined : red > 0 ? "red" : "blue");
+        return done(next, [stateChange(next)]);
+      }
+      if (settleRound(next, now) || settleShopping(next, now)) return done(next, [stateChange(next)]);
     }
     return done(next);
   });
@@ -248,12 +319,22 @@ export function setTeam(room: Room, playerId: string, teamId: TeamId): Result {
   });
 }
 
-export function setReady(room: Room, playerId: string, ready: boolean): Result {
+/** In the lobby: ready for the match. While `buying`: done shopping; once everyone is, only the countdown is left. */
+export function setReady(room: Room, playerId: string, ready: boolean, now: number): Result {
   return withPlayer(room, playerId, (next, p) => {
-    if (next.state !== "lobby") return fail("bad-state");
+    if (next.state !== "lobby" && next.state !== "buying") return fail("bad-state");
     p.ready = ready;
-    return done(next);
+    return done(next, settleShopping(next, now) ? [stateChange(next)] : []);
   });
+}
+
+/** Everyone online is done shopping: only the countdown is left. Returns whether that shortened the wait. */
+function settleShopping(room: Room, now: number): boolean {
+  const soon = now + COUNTDOWN_SEC * 1000;
+  if (room.state !== "buying" || room.phaseEndsAt === null || room.phaseEndsAt <= soon) return false;
+  if (!active(room).every((p) => p.ready || !p.connected)) return false;
+  room.phaseEndsAt = soon;
+  return true;
 }
 
 export function updateSettings(room: Room, playerId: string, patch: Partial<MatchSettings>): Result {
@@ -294,7 +375,7 @@ export function assignScans(players: readonly PlayerRecord[]): ScanAssignment[] 
 
 /**
  * Accepts the AppearanceProfile that `scannerId` made of `subjectId` (embeddings already validated and
- * normalised by the caller). Re-scanning overwrites. Starts the countdown once everyone is profiled.
+ * normalised by the caller). Re-scanning overwrites. Opens the first `buying` once everyone is profiled.
  */
 export function submitProfile(
   room: Room,
@@ -321,7 +402,7 @@ export function submitProfile(
 
 /**
  * `apriltag` mode: `scannerId` read `tagId` on `subjectId`'s shirt. One tag per person in the room, nobody scans
- * their own tag, re-scanning overwrites (I20). Starts the countdown once everyone has a TagBinding.
+ * their own tag, re-scanning overwrites (I20). Opens the first `buying` once everyone has a TagBinding.
  */
 export function scanTag(room: Room, scannerId: string, subjectId: string, tagId: number, now: number): Result {
   return withPlayer(room, scannerId, (next) => {
@@ -336,16 +417,17 @@ export function scanTag(room: Room, scannerId: string, subjectId: string, tagId:
   });
 }
 
-/** After the roster or a profile changed during `scanning`: back to the lobby, on to the countdown, or stay. */
+/** After the roster or a profile changed during `scanning`: back to the lobby, on to round 1, or stay. */
 function settleScanning(room: Room, now: number): MatchStateChanged[] {
   if (teamOf(room, "red").length === 0 || teamOf(room, "blue").length === 0) {
     resetToLobby(room);
     return [stateChange(room)];
   }
   if (active(room).every((p) => p.status === "profiled")) {
-    room.state = "countdown";
-    room.countdownEndsAt = now + COUNTDOWN_SEC * 1000;
+    Object.assign(room, noRounds());
     room.scanAssignments = [];
+    for (const p of active(room)) Object.assign(p, freshVitals());
+    startBuying(room, now);
     return [stateChange(room)];
   }
   // Someone left: rebuild the ring so nobody waits for a scanner who is gone.
@@ -354,10 +436,66 @@ function settleScanning(room: Room, now: number): MatchStateChanged[] {
   return [];
 }
 
-/** live → ended. `winner` defaults to the team with more kills (ontology I19). */
+/** Next round: shopping first. Players eliminated in the last round come back with the starting gear (I25). */
+function startBuying(room: Room, now: number): void {
+  room.state = "buying";
+  room.round += 1;
+  room.noKillsYet = true;
+  room.phaseEndsAt = now + BUY_SEC * 1000;
+  for (const p of active(room)) {
+    if (p.lives <= 0) Object.assign(p, startingGear());
+    Object.assign(p, {
+      status: "alive",
+      ready: false,
+      hp: MAX_HP,
+      lives: room.settings.livesPerRound,
+      respawnAt: null,
+      protectedUntil: null,
+      damageBy: {},
+      chain: { kills: 0, lastAt: 0 },
+    } satisfies Partial<PlayerRecord>);
+    refill(p);
+  }
+}
+
+/** live → round-over: score, money and loss streaks. */
+export function endRound(room: Room, winner: TeamId | "draw", reason: RoundResult["reason"], now: number): void {
+  room.state = "round-over";
+  room.phaseEndsAt = now + ROUND_OVER_SEC * 1000;
+  room.lastRound = { round: room.round, winner, reason };
+  if (winner !== "draw") room.scores[winner] += 1;
+  payRound(room, winner);
+  for (const p of active(room)) {
+    p.respawnAt = null;
+    p.protectedUntil = null;
+  }
+}
+
+const canFight = (room: Room, teamId: TeamId): boolean => teamOf(room, teamId).some((p) => p.lives > 0);
+
+/** Ends a live round once a team has no lives left. Returns whether it did. */
+export function settleRound(room: Room, now: number): boolean {
+  if (room.state !== "live") return false;
+  const [red, blue] = [canFight(room, "red"), canFight(room, "blue")];
+  if (red && blue) return false;
+  endRound(room, red ? "red" : blue ? "blue" : "draw", "eliminated", now);
+  return true;
+}
+
+/** Time is up: more lives left wins, then more hp (I19). */
+function timeWinner(room: Room): TeamId | "draw" {
+  const sum = (teamId: TeamId, of: (p: PlayerRecord) => number) =>
+    teamOf(room, teamId).reduce((n, p) => n + of(p), 0);
+  const lead =
+    sum("red", (p) => p.lives) - sum("blue", (p) => p.lives) ||
+    sum("red", (p) => (p.lives > 0 ? p.hp : 0)) - sum("blue", (p) => (p.lives > 0 ? p.hp : 0));
+  return lead === 0 ? "draw" : lead > 0 ? "red" : "blue";
+}
+
+/** → ended. `winner` defaults to the team with more rounds won (I19). */
 export function endMatch(room: Room, winner?: TeamId): void {
   room.state = "ended";
-  room.endsAt = null;
+  room.phaseEndsAt = null;
   const { red, blue } = room.scores;
   room.winner = winner ?? (red === blue ? "draw" : red > blue ? "red" : "blue");
   for (const p of active(room)) p.respawnAt = null;
@@ -365,10 +503,7 @@ export function endMatch(room: Room, winner?: TeamId): void {
 
 function resetToLobby(room: Room): void {
   room.state = "lobby";
-  room.scores = { red: 0, blue: 0 };
-  room.winner = null;
-  room.countdownEndsAt = null;
-  room.endsAt = null;
+  Object.assign(room, noRounds());
   room.scanAssignments = [];
   room.embedderVersion = null;
   room.embeddingDim = null;
@@ -382,43 +517,56 @@ function resetToLobby(room: Room): void {
   migrateHost(room);
 }
 
-/** Host sends everyone back to the lobby from `scanning`, `countdown` or `ended` (a new round). */
+/** Host sends everyone back to the lobby from `scanning`, `buying` or `ended` (a new match). */
 export function returnToLobby(room: Room, playerId: string): Result {
   return withPlayer(room, playerId, (next) => {
     if (next.hostId !== playerId) return fail("not-host");
-    if (next.state !== "scanning" && next.state !== "countdown" && next.state !== "ended") return fail("bad-state");
+    if (next.state !== "scanning" && next.state !== "buying" && next.state !== "ended") return fail("bad-state");
     resetToLobby(next);
     return done(next, [stateChange(next)]);
   });
 }
 
-/** Time-driven transitions. Call about once a second and after every change. */
+/** Time-driven transitions. Call a few times a second and after every change. */
 export function tick(room: Room, now: number): Result {
   const next = clone(room);
   const events: MatchStateChanged[] = [];
   const combat: CombatEvent[] = [];
   let changed = false;
 
+  const goneFor = (p: PlayerRecord, sec: number) =>
+    !p.connected && p.disconnectedAt !== null && now - p.disconnectedAt >= sec * 1000;
+  if (active(next).every((p) => goneFor(p, ABANDONED_ROOM_SEC))) {
+    for (const p of next.players) p.status = "left"; // an empty room is deleted, with everything kept for it (I11, I13)
+    return done(next);
+  }
+  // A host who is gone would leave nobody able to go back to the lobby.
+  const host = next.players.find((p) => p.playerId === next.hostId);
+  if (host && goneFor(host, RECONNECT_GRACE_SEC) && active(next).some((p) => p.connected)) {
+    next.hostId = "";
+    migrateHost(next);
+    changed = true;
+  }
   if (next.state === "lobby") {
-    const expired = next.players.filter(
-      (p) => !p.connected && p.disconnectedAt !== null && now - p.disconnectedAt >= RECONNECT_GRACE_SEC * 1000,
-    );
+    const expired = next.players.filter((p) => goneFor(p, RECONNECT_GRACE_SEC));
     if (expired.length) {
       next.players = next.players.filter((p) => !expired.includes(p));
       migrateHost(next);
       changed = true;
     }
   }
-  if (next.state === "countdown" && next.countdownEndsAt !== null && now >= next.countdownEndsAt) {
+  const timeUp = next.phaseEndsAt !== null && now >= next.phaseEndsAt;
+  if (next.state === "buying" && timeUp) {
     next.state = "live";
-    next.countdownEndsAt = null;
-    next.endsAt = now + next.settings.durationSec * 1000;
-    next.scores = { red: 0, blue: 0 };
-    next.winner = null;
-    for (const p of active(next)) {
-      Object.assign(p, freshVitals());
-      p.status = "alive";
-    }
+    next.phaseEndsAt = now + next.settings.roundSec * 1000;
+    events.push(stateChange(next));
+  } else if (next.state === "live" && timeUp) {
+    endRound(next, timeWinner(next), "time", now);
+    events.push(stateChange(next));
+  } else if (next.state === "round-over" && timeUp) {
+    const decided = Math.max(next.scores.red, next.scores.blue) >= next.settings.roundsToWin;
+    if (decided || next.round >= maxRounds(next.settings)) endMatch(next);
+    else startBuying(next, now);
     events.push(stateChange(next));
   }
   if (next.state === "live") {
@@ -427,13 +575,13 @@ export function tick(room: Room, now: number): Result {
         p.status = "alive";
         p.hp = MAX_HP;
         p.respawnAt = null;
-        p.magazines = fullMagazines();
+        p.protectedUntil = now + SPAWN_PROTECT_MS;
+        refill(p);
         combat.push({ name: "Respawned", data: { playerId: p.playerId } });
+      } else if (p.protectedUntil !== null && now >= p.protectedUntil) {
+        p.protectedUntil = null;
+        changed = true;
       }
-    }
-    if (next.endsAt !== null && now >= next.endsAt) {
-      endMatch(next);
-      events.push(stateChange(next));
     }
   }
   return changed || events.length || combat.length ? done(next, events, combat) : done(room);
@@ -448,7 +596,19 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     ready: p.ready,
     connected: p.connected,
     isHost: p.playerId === room.hostId,
-    vitals: { hp: p.hp, kills: p.kills, deaths: p.deaths, respawnAt: p.respawnAt },
+    vitals: {
+      hp: p.hp,
+      lives: p.lives,
+      kills: p.kills,
+      deaths: p.deaths,
+      assists: p.assists,
+      damage: p.damage,
+      respawnAt: p.respawnAt,
+      protectedUntil: p.protectedUntil,
+      vest: p.vest,
+      helmet: p.helmet,
+      primary: p.primary,
+    },
     tagId: p.tagId,
   }));
   return {
@@ -456,8 +616,9 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     state: room.state,
     settings: room.settings,
     players,
-    countdownEndsAt: room.countdownEndsAt,
-    endsAt: room.endsAt,
+    round: room.round,
+    phaseEndsAt: room.phaseEndsAt,
+    lastRound: room.lastRound,
     scanAssignments: room.state === "scanning" ? room.scanAssignments : [],
     scores: room.scores,
     winner: room.winner,

@@ -4,7 +4,7 @@ import { attachCamera, stopCamera } from "../camera/camera.js";
 import { keepAwake } from "../game/feedback.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError } from "../net/useGame.js";
-import { IconCheck, IconClose } from "../ui/Icons.js";
+import { IconClose } from "../ui/Icons.js";
 import { TagReader } from "../vision/tags/reader.js";
 import type { Tag } from "../vision/tags/types.js";
 import { coverTransform } from "../vision/zones.js";
@@ -15,8 +15,6 @@ const tt = vi.tags;
 /** The same id this many reads in a row before it is bound: one blurry frame never binds the wrong tag. */
 const STABLE_READS = 3;
 const READ_GAP_MS = 60;
-const RING_R = 44;
-const RING_C = 2 * Math.PI * RING_R;
 
 type Phase = "loading" | "reading" | "sending" | "saved" | "error";
 
@@ -147,57 +145,29 @@ export function TagScannerView({ subject, stream, submit, onClose }: Props) {
     read(readerRef.current);
   };
 
-  const progress = phase === "saved" || phase === "sending" ? 1 : (seen?.n ?? 0) / STABLE_READS;
+  const reads = phase === "saved" || phase === "sending" ? STABLE_READS : (seen?.n ?? 0);
   const good = phase === "reading" && seen !== null;
 
   return (
     <div
-      className={`scanner tag-scanner team-${subject.teamId} tc-${subject.teamId} phase-${phase} ${good ? "is-good" : ""}`}
+      className={`scanner tag-scanner tc-${subject.teamId} phase-${phase} ${good ? "is-good" : ""}`}
     >
       <video ref={videoRef} className="scanner-video" playsInline muted />
       <canvas ref={canvasRef} className="scanner-canvas" />
-      <div className="scanner-vignette" />
-      <div className="tag-frame" aria-hidden>
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
+      <div className="tag-frame" aria-hidden />
 
       <header className="scanner-top">
         <button className="icon-btn" aria-label={t.close} onClick={onClose}>
           <IconClose />
         </button>
-        <div className="scanner-subject">
-          <span className="kicker">{tt.reading}</span>
-          <span className="scanner-name">
-            <span className="team-dot" />
-            {subject.nickname}
-          </span>
-        </div>
-        <span className="icon-btn-spacer" />
+        <span className="scanner-name display">{subject.nickname}</span>
       </header>
 
       <footer className="scanner-bottom">
-        <div className="ring-wrap">
-          <svg className="ring" viewBox="0 0 100 100" aria-hidden>
-            <circle className="ring-track" cx="50" cy="50" r={RING_R} />
-            <circle
-              className="ring-fill"
-              cx="50"
-              cy="50"
-              r={RING_R}
-              strokeDasharray={RING_C}
-              strokeDashoffset={RING_C * (1 - progress)}
-            />
-          </svg>
-          <div className="ring-label">
-            {phase === "saved" ? (
-              <IconCheck size={34} />
-            ) : (
-              <b className="display tag-id">{seen ? `#${seen.id}` : "#"}</b>
-            )}
-          </div>
+        <div className="scan-samples" aria-hidden>
+          {Array.from({ length: STABLE_READS }, (_, i) => (
+            <i key={i} className={i < reads ? "on" : ""} />
+          ))}
         </div>
 
         <p className="scanner-guide display" aria-live="polite">
@@ -210,7 +180,7 @@ export function TagScannerView({ subject, stream, submit, onClose }: Props) {
 
         {phase === "error" && (
           <div className="scanner-actions">
-            <button className="btn ghost" onClick={onClose}>
+            <button className="btn" onClick={onClose}>
               {t.close}
             </button>
             <button className="btn primary" onClick={retry}>

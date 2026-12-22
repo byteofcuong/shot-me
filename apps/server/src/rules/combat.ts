@@ -1,29 +1,43 @@
 /**
- * Shooting rules as pure functions (ontology I1–I4, I17–I19). The fusion decision itself is in
+ * Shooting rules as pure functions (ontology I1–I4, I17–I19, I24). The fusion decision itself is in
  * @shot-me/shared (decideHit); this file decides whether a shot may be fired, what it costs and what it does.
  */
 import {
+  ASSIST_MIN_DAMAGE,
   DEFAULT_FUSION_PARAMS,
+  ECONOMY,
   FIRE_RATE_TOLERANCE,
+  HELMET_HEAD_MULTIPLIER,
+  MULTI_KILL_WINDOW_MS,
+  SHOT_BURST_MS,
   SHOT_MAX_SKEW_MS,
   WEAPONS,
+  VEST_ABSORB,
+  VISUAL_RANGE_SLACK,
   ZONE_MULTIPLIER,
+  damageFactor,
   decideHit,
   geoLikelihood,
+  visualRangeM,
   type AmmoState,
   type Embedding,
   type FusionCandidate,
   type FusionParams,
   type GeoPose,
+  type HitZone,
+  type Kill,
   type RejectReason,
   type ShotClaim,
+  type Weapon,
   type WeaponId,
 } from "@shot-me/shared";
+import { pay } from "./economy.js";
 import {
   active,
+  ammoState,
   done,
-  endMatch,
   fail,
+  settleRound,
   stateChange,
   type CombatEvent,
   type Magazine,
@@ -53,14 +67,9 @@ function settleMagazine(mag: Magazine, weaponId: WeaponId, now: number): void {
   }
 }
 
-export const ammoState = (p: PlayerRecord, weaponId: WeaponId): AmmoState => ({
-  weaponId,
-  ammo: p.magazines[weaponId].ammo,
-  reloadEndsAt: p.magazines[weaponId].reloadEndsAt,
-});
-
-function live(room: Room, playerId: string): { next: Room; me: PlayerRecord } | { error: Result } {
-  if (room.state !== "live") return { error: fail("bad-state") };
+/** `now` past the deadline: the round is over even if the tick that says so has not run yet. */
+function live(room: Room, playerId: string, now: number): { next: Room; me: PlayerRecord } | { error: Result } {
+  if (room.state !== "live" || (room.phaseEndsAt !== null && now >= room.phaseEndsAt)) return { error: fail("bad-state") };
   const next = structuredClone(room);
   const me = active(next).find((p) => p.playerId === playerId);
   if (!me) return { error: fail("not-in-room") };
@@ -69,9 +78,10 @@ function live(room: Room, playerId: string): { next: Room; me: PlayerRecord } | 
 }
 
 export function reload(room: Room, playerId: string, weaponId: WeaponId, now: number): ShotResult {
-  const r = live(room, playerId);
+  const r = live(room, playerId, now);
   if ("error" in r) return r.error;
   const mag = r.me.magazines[weaponId];
+  if (!mag) return fail("not-owned");
   settleMagazine(mag, weaponId, now);
   if (mag.reloadEndsAt === null && mag.ammo < WEAPONS[weaponId].magazine) {
     mag.reloadEndsAt = now + WEAPONS[weaponId].reloadMs;
@@ -90,28 +100,36 @@ export function fireShot(
   ctx: ShotContext,
   now: number,
 ): ShotResult {
-  const r = live(room, shooterId);
+  const r = live(room, shooterId, now);
   if ("error" in r) return r.error;
   const { next, me } = r;
   const weapon = WEAPONS[claim.weaponId];
   const mag = me.magazines[claim.weaponId];
+  if (!mag) return fail("not-owned");
 
   if (me.recentShots.includes(claim.shotId)) return fail("duplicate-shot");
   if (Math.abs(now - claim.t) > SHOT_MAX_SKEW_MS) return fail("stale-shot");
   settleMagazine(mag, claim.weaponId, now);
   if (mag.reloadEndsAt !== null || mag.ammo <= 0) return fail("reloading");
-  if (mag.lastShotAt !== null && now - mag.lastShotAt < weapon.fireRateMs * FIRE_RATE_TOLERANCE)
+  // Two limits (I4, I17): the shooter's own timestamps must respect the fire rate, and because those can be forged, the
+  // average rate on arrival must too, with room for a short burst after a network stall.
+  if (mag.lastShotAt !== null && claim.t - mag.lastShotAt < weapon.fireRateMs * FIRE_RATE_TOLERANCE)
     return fail("fire-rate");
+  if (mag.paidUntil - now > SHOT_BURST_MS) return fail("fire-rate");
 
   // The round is spent.
   mag.ammo -= 1;
-  mag.lastShotAt = now;
+  mag.lastShotAt = claim.t;
+  mag.paidUntil = Math.max(mag.paidUntil, now) + weapon.fireRateMs;
   if (mag.ammo === 0) mag.reloadEndsAt = now + weapon.reloadMs;
   me.recentShots = [...me.recentShots.slice(-(RECENT_SHOTS - 1)), claim.shotId];
   const ammo = ammoState(me, claim.weaponId);
+  // Shooting gives up spawn protection; everyone sees the shield go.
+  const wasProtected = me.protectedUntil !== null;
+  me.protectedUntil = null;
 
   const reject = (reason: RejectReason): ShotResult => ({
-    ...rejected(next, claim.shotId, reason, shooterId),
+    ...done(next, [], [{ name: "ShotRejected", data: { shotId: claim.shotId, reason }, to: shooterId }], !wasProtected),
     ammo,
   });
   // The shooter's own pose rides with the shot; restamp it with server time (I16).
@@ -123,9 +141,16 @@ export function fireShot(
   if (decision.kind === "reject") return reject(decision.reason);
 
   const target = next.players.find((p) => p.playerId === decision.targetId)!;
+  if (target.protectedUntil !== null && now < target.protectedUntil) return reject("protected");
+
   const zone = claim.hitZone ?? "torso";
-  const damage = Math.round(weapon.damage * ZONE_MULTIPLIER[zone]);
-  target.hp = Math.max(0, target.hp - damage);
+  const { damage, absorbed } = damageTo(target, weapon, zone, visualRangeM(claim.bbox));
+  const vestBroken = absorbed > 0 && absorbed === target.vest;
+  const hpLoss = Math.min(target.hp, damage - absorbed);
+  target.vest -= absorbed;
+  target.hp -= hpLoss;
+  target.damageBy[shooterId] = (target.damageBy[shooterId] ?? 0) + hpLoss + absorbed;
+  me.damage += hpLoss + absorbed;
   const combat: CombatEvent[] = [
     {
       name: "Hit",
@@ -134,6 +159,8 @@ export function fireShot(
         shooterId,
         targetId: target.playerId,
         damage,
+        absorbed,
+        vestBroken,
         hitZone: zone,
         hp: target.hp,
       },
@@ -141,21 +168,60 @@ export function fireShot(
   ];
   if (target.hp > 0) return { ...done(next, [], combat), ammo };
 
-  // Kill (I6: exactly once, because a dead target is no longer a candidate).
-  target.status = "dead";
-  target.deaths += 1;
-  target.respawnAt = now + next.settings.respawnSec * 1000;
+  combat.push({ name: "Kill", data: kill(next, me, target, claim.weaponId, zone, now) });
+  const events = settleRound(next, now) ? [stateChange(next)] : [];
+  return { ...done(next, events, combat), ammo };
+}
+
+/** Damage of one bullet: distance, zone and helmet first, then the vest takes its share of body hits (I24). */
+export function damageTo(
+  target: Pick<PlayerRecord, "vest" | "helmet">,
+  weapon: Weapon,
+  zone: HitZone,
+  distanceM: number | null,
+): { damage: number; absorbed: number } {
+  const zoneFactor = zone === "head" && target.helmet ? HELMET_HEAD_MULTIPLIER : ZONE_MULTIPLIER[zone];
+  const damage = Math.max(1, Math.round(weapon.damage * zoneFactor * damageFactor(weapon, distanceM)));
+  const absorbed = zone === "head" ? 0 : Math.min(target.vest, Math.round(damage * VEST_ABSORB));
+  return { damage, absorbed };
+}
+
+/** Takes a life, pays the killer and the assists. Runs once per life: a dead target is no candidate (I6). */
+function kill(room: Room, me: PlayerRecord, victim: PlayerRecord, weaponId: WeaponId, zone: HitZone, now: number): Kill {
+  victim.status = "dead";
+  victim.deaths += 1;
+  victim.lives -= 1;
+  victim.respawnAt = victim.lives > 0 ? now + room.settings.respawnSec * 1000 : null;
+  victim.chain = { kills: 0, lastAt: 0 };
+
+  const chained = me.chain.kills > 0 && now - me.chain.lastAt <= MULTI_KILL_WINDOW_MS;
+  me.chain = { kills: chained ? me.chain.kills + 1 : 1, lastAt: now };
   me.kills += 1;
-  next.scores[me.teamId] += 1;
-  combat.push({
-    name: "Kill",
-    data: { killerId: shooterId, victimId: target.playerId, weaponId: claim.weaponId },
-  });
-  if (next.scores[me.teamId] >= next.settings.killTarget) {
-    endMatch(next, me.teamId);
-    return { ...done(next, [stateChange(next)], combat), ammo };
+  const headshot = zone === "head";
+  const reward = ECONOMY.kill + (headshot ? ECONOMY.headshotBonus : 0);
+  pay(me, reward);
+
+  const assists = active(room).filter(
+    (p) => p !== me && p.teamId === me.teamId && (victim.damageBy[p.playerId] ?? 0) >= ASSIST_MIN_DAMAGE,
+  );
+  for (const p of assists) {
+    p.assists += 1;
+    pay(p, ECONOMY.assist);
   }
-  return { ...done(next, [], combat), ammo };
+  victim.damageBy = {};
+  const firstBlood = room.noKillsYet;
+  room.noKillsYet = false;
+  return {
+    killerId: me.playerId,
+    victimId: victim.playerId,
+    weaponId,
+    headshot,
+    firstBlood,
+    multiKill: me.chain.kills,
+    eliminated: victim.lives === 0,
+    reward,
+    assistIds: assists.map((p) => p.playerId),
+  };
 }
 
 type Decision = { kind: "hit"; targetId: string } | { kind: "reject"; reason: RejectReason };
@@ -173,6 +239,9 @@ function decideAppearance(
   if (claim.targetEmbedding === null) return { kind: "reject", reason: "no-target" };
   if (room.embeddingDim !== null && claim.targetEmbedding.length !== room.embeddingDim)
     return { kind: "reject", reason: "low-confidence" };
+  // The only range check left when GPS is unusable.
+  const seenAtM = visualRangeM(claim.bbox);
+  if (seenAtM !== null && seenAtM > maxRangeM * VISUAL_RANGE_SLACK) return { kind: "reject", reason: "out-of-view" };
   const candidates: FusionCandidate[] = active(room)
     .filter((p) => p.playerId !== me.playerId && p.status === "alive" && ctx.profiles.has(p.playerId))
     .map((p) => ({
@@ -181,7 +250,7 @@ function decideAppearance(
       profile: ctx.profiles.get(p.playerId)!,
       geoPose: ctx.poses.get(p.playerId) ?? null,
     }));
-  return decideHit({ shot: claim.targetEmbedding, shooterPose, candidates, maxRangeM, now, params: ctx.params });
+  return decideHit({ shot: claim.targetEmbedding, shooterPose, candidates, maxRangeM, now, visualRangeM: seenAtM, params: ctx.params });
 }
 
 /**
@@ -205,8 +274,4 @@ function decideTag(
   if (geo === 0) return { kind: "reject", reason: "out-of-view" };
   if (target.teamId === me.teamId) return { kind: "reject", reason: "friendly" };
   return { kind: "hit", targetId: target.playerId };
-}
-
-function rejected(room: Room, shotId: string, reason: RejectReason, to: string): Result {
-  return done(room, [], [{ name: "ShotRejected", data: { shotId, reason }, to }], true);
 }

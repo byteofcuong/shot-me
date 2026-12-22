@@ -9,7 +9,6 @@ import { useState } from "react";
 import { loadSafetyAck, safetyFresh, saveSafetyAck } from "../game/safety.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError, Game } from "../net/useGame.js";
-import { Atmosphere } from "../ui/Atmosphere.js";
 import {
   IconCheck,
   IconCrown,
@@ -19,55 +18,29 @@ import {
   IconSwap,
   IconWifiOff,
 } from "../ui/Icons.js";
-import { initials } from "../ui/initials.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 import { SafetyGate } from "./SafetyGate.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
 
-function PlayerSlot({ p, me, i }: { p: PublicPlayer | undefined; me: string; i: number }) {
-  if (!p) {
-    return (
-      <li className="slot empty" style={{ ["--i" as string]: i }}>
-        <span className="avatar" />
-        <span className="slot-name">{t.waitingSlot}</span>
-      </li>
-    );
-  }
+function PlayerSlot({ p, me }: { p: PublicPlayer | undefined; me: string }) {
+  if (!p) return <li className="slot empty">{t.waitingSlot}</li>;
   const isMe = p.playerId === me;
   return (
-    <li
-      className={`slot rise ${p.ready ? "is-ready" : ""} ${p.connected ? "" : "is-off"} ${isMe ? "is-me" : ""}`}
-      style={{ ["--i" as string]: i }}
-    >
-      <span className="avatar">
-        <span>{initials(p.nickname)}</span>
-      </span>
+    <li className={`slot ${p.ready ? "is-ready" : ""} ${p.connected ? "" : "is-off"} ${isMe ? "is-me" : ""}`}>
       <span className="slot-body">
         <span className="slot-name">
           {p.nickname}
           {p.isHost && (
             <span className="crown" title={t.host}>
-              <IconCrown size={13} />
+              <IconCrown size={15} />
             </span>
           )}
         </span>
-        <span className="slot-meta">
-          {!p.connected ? (
-            <span className="off">
-              <IconWifiOff size={12} /> {t.offline}
-            </span>
-          ) : isMe ? (
-            <b className="you">{t.you}</b>
-          ) : (
-            <span>{p.ready ? t.ready : t.notReady}</span>
-          )}
-        </span>
+        <small>{!p.connected ? t.offline : isMe ? t.you : p.ready ? t.ready : t.notReady}</small>
       </span>
-      <span className="ready-mark" aria-label={p.ready ? t.ready : t.notReady}>
-        {p.ready && <IconCheck size={14} />}
-      </span>
+      {!p.connected ? <IconWifiOff size={18} /> : p.ready && <IconCheck size={20} />}
     </li>
   );
 }
@@ -91,7 +64,7 @@ function Stepper({
 }) {
   return (
     <div className="stepper">
-      <span className="kicker">{label}</span>
+      <span>{label}</span>
       <div className="stepper-ctl">
         <button
           className="icon-btn"
@@ -129,26 +102,34 @@ function SettingsSheet({
 }) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet hud" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t.settings}>
-        <div className="sheet-grip" />
+      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t.settings}>
         <h2 className="display sheet-title">{t.settings}</h2>
         <Stepper
-          label={t.killTarget}
-          value={settings.killTarget}
-          unit={t.unitKills}
-          min={5}
-          max={50}
-          step={5}
-          onChange={(v) => onChange({ killTarget: v })}
+          label={t.roundsToWin}
+          value={settings.roundsToWin}
+          unit={t.unitRounds}
+          min={1}
+          max={7}
+          step={1}
+          onChange={(v) => onChange({ roundsToWin: v })}
         />
         <Stepper
-          label={t.duration}
-          value={Math.round(settings.durationSec / 60)}
-          unit={t.unitMin}
-          min={3}
-          max={15}
+          label={t.lives}
+          value={settings.livesPerRound}
+          unit={t.unitLives}
+          min={1}
+          max={5}
           step={1}
-          onChange={(v) => onChange({ durationSec: v * 60 })}
+          onChange={(v) => onChange({ livesPerRound: v })}
+        />
+        <Stepper
+          label={t.roundTime}
+          value={Math.round(settings.roundSec / 60)}
+          unit={t.unitMin}
+          min={1}
+          max={10}
+          step={1}
+          onChange={(v) => onChange({ roundSec: v * 60 })}
         />
         <Stepper
           label={t.respawn}
@@ -159,8 +140,8 @@ function SettingsSheet({
           step={1}
           onChange={(v) => onChange({ respawnSec: v })}
         />
-        <div className="stepper">
-          <span className="kicker">{t.mode}</span>
+        <div className="stepper column">
+          <span>{t.mode}</span>
           <div className="segmented">
             {(["fusion", "apriltag"] as const).map((m) => (
               <button
@@ -172,7 +153,7 @@ function SettingsSheet({
               </button>
             ))}
           </div>
-          {settings.detectionMode === "apriltag" && <p className="sheet-note">{vi.tags.printHint}</p>}
+          {settings.detectionMode === "apriltag" && <p className="note">{vi.tags.printHint}</p>}
         </div>
         <button className="btn primary" onClick={onClose}>
           {t.done}
@@ -234,9 +215,7 @@ export function Lobby({
 
   return (
     <main className="lobby">
-      <Atmosphere radarY="0%" />
-
-      <header className="lobby-head rise">
+      <header className="lobby-head">
         <button
           className="icon-btn"
           aria-label={t.leave}
@@ -244,98 +223,78 @@ export function Lobby({
         >
           <IconExit />
         </button>
-        <div className="room-code" aria-label={`${t.room} ${snap.roomCode}`}>
-          <span className="kicker">{t.room}</span>
-          <div className="code-tiles">
-            {snap.roomCode.split("").map((c, i) => (
-              <span key={i} className="tile display" style={{ ["--i" as string]: i }}>
-                {c}
-              </span>
-            ))}
-          </div>
-        </div>
+        <h1 className="room-code display" aria-label={`${t.room} ${snap.roomCode}`}>
+          {snap.roomCode}
+        </h1>
         <button className="icon-btn accent" aria-label={t.share} onClick={share}>
           <IconShare />
         </button>
       </header>
-
-      <div className="lobby-status rise" style={{ ["--i" as string]: 1 }}>
+      <div className="lobby-status">
         <ConnectionPill connection={game.connection} />
-        <span className="kicker">{t.players(active.length, MAX_PLAYERS_PER_ROOM)}</span>
+        <span className="label">{t.players(active.length, MAX_PLAYERS_PER_ROOM)}</span>
       </div>
 
       <section className="versus">
-        {TEAMS.map((id, ti) => (
-          <div
-            key={id}
-            className={`team team-${id} hud rise`}
-            style={{ ["--i" as string]: 2 + ti, ["--hud-corner" as string]: `var(--${id})` }}
-          >
+        {TEAMS.map((id) => (
+          <div key={id} className={`team team-${id} tc-${id}`}>
             <header className="team-head">
-              <span className="team-flag" />
               <h2 className="display">{t.teams[id]}</h2>
-              <span className="team-count display">
-                {team(id).length}
-                <small>/{MAX_PLAYERS_PER_TEAM}</small>
+              <span className="display">
+                {team(id).length}/{MAX_PLAYERS_PER_TEAM}
               </span>
             </header>
             <ul className="slots">
               {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => (
-                <PlayerSlot key={team(id)[i]?.playerId ?? `empty-${i}`} p={team(id)[i]} me={meId} i={i} />
+                <PlayerSlot key={team(id)[i]?.playerId ?? `empty-${i}`} p={team(id)[i]} me={meId} />
               ))}
             </ul>
           </div>
         ))}
-        <div className="vs-badge display" aria-hidden>
-          {t.vs}
-        </div>
       </section>
 
-      <section className="rules hud rise" style={{ ["--i" as string]: 4 }}>
-        <div className="rules-chips">
-          <span>
-            <b className="display">{snap.settings.killTarget}</b> {t.unitKills}
-          </span>
-          <span>
-            <b className="display">{Math.round(snap.settings.durationSec / 60)}</b> {t.unitMin}
-          </span>
-          <span>
-            {t.respawn} <b className="display">{snap.settings.respawnSec}</b> {t.unitSec}
-          </span>
-          <span>{t.modes[snap.settings.detectionMode]}</span>
-          {snap.settings.detectionMode === "apriltag" && (
-            // New tab: leaving this page would drop the lobby connection.
-            <a className="print-link" href="#/print" target="_blank" rel="noopener">
-              {vi.tags.printLink} ↗
-            </a>
-          )}
+      <section className="rules">
+        <div>
+          <p>
+            {t.rules(snap.settings.roundsToWin, snap.settings.livesPerRound, Math.round(snap.settings.roundSec / 60))}
+          </p>
+          <p>
+            {t.mode}: {t.modes[snap.settings.detectionMode]}
+            {snap.settings.detectionMode === "apriltag" && (
+              // New tab: leaving this page would drop the lobby connection.
+              <>
+                {" "}
+                <a className="link" href="#/print" target="_blank" rel="noopener">
+                  {vi.tags.printLink}
+                </a>
+              </>
+            )}
+          </p>
         </div>
         {isHost && (
-          <button className="btn small ghost" onClick={() => setSheet(true)}>
+          <button className="btn small" onClick={() => setSheet(true)}>
             <IconSliders /> {t.edit}
           </button>
         )}
       </section>
 
       <footer className="action-bar">
-        {hint && <p className="hint kicker">{hint}</p>}
+        {hint && <p className="hint">{hint}</p>}
         <div className="action-row">
           <button
-            className="btn ghost swap"
+            className="btn"
             disabled={!me}
             onClick={() => act(game.setTeam(other))}
-            aria-label={t.switchTeam}
           >
-            <IconSwap />
-            <small>{t.switchTeam}</small>
+            <IconSwap /> {t.switchTeam}
           </button>
           {me?.ready ? (
-            <button className="btn ghost grow" onClick={() => act(game.setReady(false))}>
+            <button className="btn grow" onClick={() => act(game.setReady(false))}>
               {t.unready}
             </button>
           ) : (
             <button
-              className="btn signal grow big"
+              className="btn go grow"
               onClick={() =>
                 safetyFresh(loadSafetyAck(), Date.now()) ? act(game.setReady(true)) : setSafetyOpen(true)
               }
@@ -346,7 +305,7 @@ export function Lobby({
         </div>
         {isHost && (
           <button
-            className={`btn primary big start ${canStart ? "armed" : ""}`}
+            className="btn primary big"
             disabled={!canStart}
             onClick={() => act(game.startMatch())}
           >

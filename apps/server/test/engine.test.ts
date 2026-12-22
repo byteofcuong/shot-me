@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTDOWN_SEC, RECONNECT_GRACE_SEC } from "@shot-me/shared";
+import { ABANDONED_ROOM_SEC, BUY_SEC, COUNTDOWN_SEC, RECONNECT_GRACE_SEC } from "@shot-me/shared";
 import {
   createRoom,
   disconnect,
@@ -36,7 +36,7 @@ function roomWith(n: number): Room {
 }
 
 function allReady(room: Room): Room {
-  for (const p of room.players) room = ok(setReady(room, p.playerId, true));
+  for (const p of room.players) room = ok(setReady(room, p.playerId, true, T0));
   return room;
 }
 
@@ -58,7 +58,7 @@ describe("joining and teams", () => {
   it("refuses switching into a full team and resets ready on a switch", () => {
     let room = roomWith(7); // red 4, blue 3
     expect(setTeam(room, "p2", "red")).toEqual({ ok: false, error: "team-full" });
-    room = ok(setReady(room, "p1", true));
+    room = ok(setReady(room, "p1", true, T0));
     room = ok(setTeam(room, "p1", "blue"));
     const p1 = room.players.find((p) => p.playerId === "p1")!;
     expect(p1).toMatchObject({ teamId: "blue", ready: false });
@@ -67,7 +67,7 @@ describe("joining and teams", () => {
   it("does not mutate the input room (pure)", () => {
     const room = roomWith(2);
     const before = structuredClone(room);
-    setReady(room, "p1", true);
+    setReady(room, "p1", true, T0);
     joinRoom(room, "X", ids(3), T0);
     expect(room).toEqual(before);
   });
@@ -111,12 +111,52 @@ describe("host and leaving (I11)", () => {
   });
 });
 
+describe("players who vanish during a match", () => {
+  const scanning = (n: number) => ok(startMatch(allReady(roomWith(n)), "p1"));
+  const shop = (n: number) => {
+    let room = scanning(n);
+    for (const a of room.scanAssignments) room = ok(submitProfile(room, a.scannerId, a.subjectId, "v1", 8, T0));
+    expect(room.state).toBe("buying");
+    return room;
+  };
+
+  it("hands the host role on after the grace period, in any state (I11)", () => {
+    const room = ok(disconnect(scanning(2), "p1", T0));
+    expect(ok(tick(room, T0 + RECONNECT_GRACE_SEC * 1000 - 1)).hostId).toBe("p1");
+    const moved = ok(tick(room, T0 + RECONNECT_GRACE_SEC * 1000));
+    expect(moved.hostId).toBe("p2");
+    expect(moved.players).toHaveLength(2); // the seat stays
+    expect(ok(returnToLobby(moved, "p2")).state).toBe("lobby");
+  });
+
+  it("empties a room everyone has left behind, but not while someone is still there", () => {
+    const late = T0 + ABANDONED_ROOM_SEC * 1000;
+    const one = ok(disconnect(scanning(2), "p1", T0));
+    expect(isEmpty(ok(tick(one, late)))).toBe(false);
+    expect(isEmpty(ok(tick(ok(disconnect(one, "p2", T0)), late)))).toBe(true);
+    expect(isEmpty(ok(tick(ok(disconnect(one, "p2", T0 + 5000)), late)))).toBe(false);
+  });
+
+  it("starts the countdown when the last one still shopping leaves", () => {
+    let room = shop(4);
+    for (const id of ["p1", "p2", "p3"]) room = ok(setReady(room, id, true, T0));
+    expect(room.phaseEndsAt).toBe(T0 + BUY_SEC * 1000);
+    expect(ok(leaveRoom(room, "p4", T0)).phaseEndsAt).toBe(T0 + COUNTDOWN_SEC * 1000);
+  });
+
+  it("a match already won stays won when the winners leave during the last result", () => {
+    const won: Room = { ...shop(2), state: "round-over", scores: { red: 3, blue: 0 } };
+    expect(ok(leaveRoom(won, "p1", T0))).toMatchObject({ state: "ended", winner: "red" });
+    expect(ok(leaveRoom({ ...won, scores: { red: 2, blue: 0 } }, "p1", T0)).winner).toBe("blue");
+  });
+});
+
 describe("settings and start", () => {
   it("only the host edits settings, and edits clear ready flags", () => {
     let room = allReady(roomWith(2));
-    expect(updateSettings(room, "p2", { killTarget: 5 })).toEqual({ ok: false, error: "not-host" });
-    room = ok(updateSettings(room, "p1", { killTarget: 5 }));
-    expect(room.settings.killTarget).toBe(5);
+    expect(updateSettings(room, "p2", { roundsToWin: 5 })).toEqual({ ok: false, error: "not-host" });
+    room = ok(updateSettings(room, "p1", { roundsToWin: 5 }));
+    expect(room.settings.roundsToWin).toBe(5);
     expect(room.players.every((p) => !p.ready)).toBe(true);
   });
 
@@ -126,37 +166,44 @@ describe("settings and start", () => {
     expect(startMatch(allReady(roomWith(2)), "p2")).toEqual({ ok: false, error: "not-host" });
     const r = startMatch(allReady(roomWith(2)), "p1");
     expect(r.ok && r.room.state).toBe("scanning");
-    expect(r.ok && r.events).toEqual([{ state: "scanning", countdownEndsAt: null, endsAt: null }]);
+    expect(r.ok && r.events).toEqual([{ state: "scanning", round: 0, phaseEndsAt: null }]);
   });
 
   it("refuses lobby actions once the match started", () => {
     const room = ok(startMatch(allReady(roomWith(2)), "p1"));
-    expect(setReady(room, "p1", false)).toEqual({ ok: false, error: "bad-state" });
+    expect(setReady(room, "p1", false, T0)).toEqual({ ok: false, error: "bad-state" });
     expect(joinRoom(room, "Late", ids(9), T0)).toEqual({ ok: false, error: "bad-state" });
   });
 });
 
 describe("match state machine", () => {
-  it("scanning → countdown → live → ended", () => {
-    let room = ok(startMatch(allReady(roomWith(2)), "p1"));
-    room = ok(submitProfile(room, "p2", "p1", "v1", 64, T0));
-    expect(room.state).toBe("scanning");
-    const r = submitProfile(room, "p1", "p2", "v1", 64, T0);
-    room = ok(r);
-    expect(room.state).toBe("countdown");
-    expect(room.countdownEndsAt).toBe(T0 + COUNTDOWN_SEC * 1000);
+  const buying = (n = 2) => {
+    let room = ok(startMatch(allReady(roomWith(n)), "p1"));
+    for (const a of room.scanAssignments) room = ok(submitProfile(room, a.scannerId, a.subjectId, "v1", 64, T0));
+    return room;
+  };
 
-    room = ok(tick(room, T0 + COUNTDOWN_SEC * 1000 - 1));
-    expect(room.state).toBe("countdown");
-    room = ok(tick(room, T0 + COUNTDOWN_SEC * 1000));
+  it("scanning → buying → live", () => {
+    let room = buying();
+    expect(room).toMatchObject({ state: "buying", round: 1, phaseEndsAt: T0 + BUY_SEC * 1000 });
+    expect(room.players.every((p) => p.status === "alive" && !p.ready)).toBe(true);
+    room = ok(tick(room, T0 + BUY_SEC * 1000 - 1));
+    expect(room.state).toBe("buying");
+    room = ok(tick(room, T0 + BUY_SEC * 1000));
     expect(room.state).toBe("live");
-    expect(room.players.every((p) => p.status === "alive")).toBe(true);
+    expect(room.phaseEndsAt).toBe(T0 + (BUY_SEC + room.settings.roundSec) * 1000);
+  });
 
-    const endsAt = room.endsAt!;
-    expect(endsAt).toBe(T0 + COUNTDOWN_SEC * 1000 + room.settings.durationSec * 1000);
-    const end = tick(room, endsAt);
-    expect(end.ok && end.room.state).toBe("ended");
-    expect(end.ok && end.events[0]!.state).toBe("ended");
+  it("everyone ready while buying cuts the wait down to the countdown, ignoring who is offline", () => {
+    let room = ok(disconnect(buying(3), "p3", T0));
+    room = ok(setReady(room, "p1", true, T0 + 1000));
+    expect(room.phaseEndsAt).toBe(T0 + BUY_SEC * 1000);
+    const r = setReady(room, "p2", true, T0 + 2000);
+    expect(ok(r).phaseEndsAt).toBe(T0 + 2000 + COUNTDOWN_SEC * 1000);
+    expect(r.ok && r.events).toHaveLength(1);
+    // Never extends a wait that is already shorter.
+    const late = T0 + BUY_SEC * 1000 - 1000;
+    expect(ok(setReady(room, "p2", true, late)).phaseEndsAt).toBe(T0 + BUY_SEC * 1000);
   });
 });
 
@@ -200,13 +247,13 @@ describe("scanning (Phase 2)", () => {
     expect(submitProfile(room, "p2", "p3", "v1", 32, T0)).toEqual({ ok: false, error: "bad-profile" });
   });
 
-  it("starts the countdown once everyone is profiled and clears the assignments", () => {
+  it("opens the shop once everyone is profiled and clears the assignments", () => {
     const room = profileAll(started(4));
-    expect(room.state).toBe("countdown");
+    expect(room.state).toBe("buying");
     expect(room.scanAssignments).toEqual([]);
   });
 
-  it("a leaver no longer blocks the countdown, and the ring is rebuilt", () => {
+  it("a leaver no longer blocks the start, and the ring is rebuilt", () => {
     let room = started(4);
     room = ok(submitProfile(room, "p1", "p2", "v1", 64, T0));
     room = ok(submitProfile(room, "p1", "p3", "v1", 64, T0));
@@ -215,7 +262,7 @@ describe("scanning (Phase 2)", () => {
     expect(room.scanAssignments).toHaveLength(3);
     expect(room.scanAssignments.some((a) => a.scannerId === "p4" || a.subjectId === "p4")).toBe(false);
     const r = leaveRoom(room, "p1", T0); // p1 was the last one without a profile; red still has p3
-    expect(r.ok && r.room.state).toBe("countdown");
+    expect(r.ok && r.room.state).toBe("buying");
   });
 
   it("goes back to the lobby when a whole team leaves during scanning", () => {
@@ -227,7 +274,7 @@ describe("scanning (Phase 2)", () => {
     expect(room.players.map((p) => p.playerId)).toEqual(["p1"]);
   });
 
-  it("host returns everyone to the lobby from scanning, countdown or ended, resetting ready and profiles", () => {
+  it("host returns everyone to the lobby from scanning, buying or ended, resetting ready and profiles", () => {
     let room = profileAll(started(2));
     expect(returnToLobby(room, "p2")).toEqual({ ok: false, error: "not-host" });
     room = ok(returnToLobby(room, "p1"));

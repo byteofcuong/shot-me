@@ -32,16 +32,14 @@ export const IconCompass = ({ size = 14 }: P) =>
   svg(size, <><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z" fill="currentColor" stroke="none" /></>);
 export const IconPin = ({ size = 14 }: P) =>
   svg(size, <><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z" /><circle cx="12" cy="10" r="2" /></>);
-/** Weapon silhouettes, drawn on a 48×24 box. */
-const gun = (size: number, d: string) => (
-  <svg width={size * 2} height={size} viewBox="0 0 48 24" fill="currentColor" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-export const IconPistol = ({ size = 18 }: P) => gun(size, "M8 7h26l2 2v3H22l-1 2h-4l-2 7H9l2-8H8z");
-export const IconRifle = ({ size = 18 }: P) => gun(size, "M2 9h8l2-2h22l2 2h10v3H36l-4 2-1 5h-5l1-5h-6l-3 3h-4l1-3h-5l-2 2H5l1-3H2z");
-export const IconSniper = ({ size = 18 }: P) =>
-  gun(size, "M1 11h10l1-1h10V7h6v3h19v2H28l-2 2h-6l-1 5h-5l1-5h-3l-4 3H4l1-3H1zM20 4h10v2H20z");
+export const IconAim = ({ size = 20 }: P) =>
+  svg(size, <><circle cx="12" cy="12" r="7" /><path d="M12 2v6M12 16v6M2 12h6M16 12h6" /></>);
+export const IconBullet = ({ size = 20 }: P) =>
+  svg(size, <><path d="M9 11c0-4 1.2-7 3-9 1.8 2 3 5 3 9z" fill="currentColor" stroke="none" /><path d="M9 12.5h6V20H9zM8 21h8v1.5H8z" fill="currentColor" stroke="none" /></>);
+export const IconMedkit = ({ size = 20 }: P) =>
+  svg(size, <path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z" fill="currentColor" stroke="none" />);
+export const IconSkull = ({ size = 16 }: P) =>
+  svg(size, <path fillRule="evenodd" d="M12 2.5c-5 0-8.5 3.400-8.5 8 0 3 1.5 5.200 3.700 6.400V21h2.600v-2h1.300v2h1.8v-2h1.300v2h2.600v-4.100c2.200-1.200 3.700-3.400 3.700-6.400 0-4.600-3.500-8-8.5-8zM8.5 9a2 2 0 100 4 2 2 0 000-4zm7 0a2 2 0 100 4 2 2 0 000-4z" fill="currentColor" stroke="none" />);
 export const IconDownload = ({ size = 18 }: P) =>
   svg(size, <><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></>);
 export const IconPlusSquare = ({ size = 18 }: P) =>

@@ -1,11 +1,9 @@
 import type { PublicPlayer, TeamId } from "@shot-me/shared";
 import { useEffect, useState } from "react";
-import { sfx } from "../game/feedback.js";
+import { sfx } from "../game/sfx.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
-import { Atmosphere } from "../ui/Atmosphere.js";
-import { IconCrown, IconExit } from "../ui/Icons.js";
-import { initials } from "../ui/initials.js";
+import { IconCrown } from "../ui/Icons.js";
 import "./results.css";
 
 const t = vi.results;
@@ -13,21 +11,23 @@ const TEAMS: readonly TeamId[] = ["red", "blue"];
 
 const byScore = (a: PublicPlayer, b: PublicPlayer) =>
   b.vitals.kills - a.vitals.kills ||
+  b.vitals.damage - a.vitals.damage ||
   a.vitals.deaths - b.vitals.deaths ||
   a.nickname.localeCompare(b.nickname);
 
-/** End of match: winner, team scores and each player's kills/deaths. The host opens the next round. */
+/** End of match: who won, the rounds, and what each player did. The host opens the next match. */
 export function Results({ game, onError }: { game: Game; onError: (message: string) => void }) {
   const snap = game.snapshot!;
   const meId = game.session!.playerId;
   const me = snap.players.find((p) => p.playerId === meId);
   const winner = snap.winner;
-  const mine = me && winner !== "draw" && winner !== null ? (winner === me.teamId ? "win" : "lose") : "draw";
+  const decided = winner !== "draw" && winner !== null;
+  const mine = me && decided ? (winner === me.teamId ? "win" : "lose") : "draw";
   const mvp = [...snap.players].sort(byScore)[0];
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (mine === "win") sfx.kill();
+    if (mine === "win") sfx.roundWon();
   }, [mine]);
 
   const again = async () => {
@@ -37,90 +37,65 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
     if (err) onError(vi.errors[err] ?? err);
   };
 
-  const title =
-    winner === "draw" || winner === null
-      ? t.draw
-      : mine === "win"
-        ? t.youWin
-        : mine === "lose"
-          ? t.youLose
-          : t.wins(vi.lobby.teams[winner]!);
-
   return (
-    <main className={`results result-${mine} ${winner && winner !== "draw" ? `tc-${winner}` : ""}`}>
-      <Atmosphere radarY="18%" />
-      <header className="results-head rise">
-        <p className="kicker">{t.kicker}</p>
-        <h1 className="display results-title" data-text={title}>
-          {title}
-        </h1>
-        {winner && winner !== "draw" && <p className="results-sub">{t.wins(vi.lobby.teams[winner]!)}</p>}
+    <main className={`results ${decided ? `tc-${winner}` : "is-draw"}`}>
+      <header className="results-head">
+        <h1 className="display">{mine === "win" ? t.youWin : mine === "lose" ? t.youLose : t.draw}</h1>
+        {decided && <p>{t.wins(vi.lobby.teams[winner]!)}</p>}
+        <div className="results-score display" aria-label={`${snap.scores.red} – ${snap.scores.blue}`}>
+          <span className="tc-red">{snap.scores.red}</span>
+          <span className="tc-blue">{snap.scores.blue}</span>
+        </div>
       </header>
 
-      <section className="results-score rise" style={{ animationDelay: "80ms" }}>
-        {TEAMS.map((team, i) => (
-          <div
-            key={team}
-            className={`rs-team tc-${team} ${winner === team ? "won" : ""}`}
-            style={{ order: i * 2 }}
-          >
-            <span className="rs-name">{vi.lobby.teams[team]}</span>
-            <b className="display">{snap.scores[team]}</b>
-          </div>
-        ))}
-        <span className="rs-vs display" style={{ order: 1 }}>
-          {vi.lobby.vs}
-        </span>
-      </section>
-
-      <section className="results-teams rise" style={{ animationDelay: "160ms" }}>
+      <section className="results-tables">
         {TEAMS.map((team) => (
-          <div key={team} className={`rt hud tc-${team}`}>
-            <div className="rt-head">
-              <span className="team-dot" />
-              {vi.lobby.teams[team]}
-              <span className="rt-cols">
-                <span>{t.kills}</span>
-                <span>{t.deaths}</span>
-              </span>
-            </div>
-            <ol>
+          <table key={team} className={`tc-${team}`}>
+            <thead>
+              <tr>
+                <th scope="col">{vi.lobby.teams[team]}</th>
+                <th scope="col">{t.kills}</th>
+                <th scope="col">{t.deaths}</th>
+                <th scope="col">{t.assists}</th>
+                <th scope="col">{t.damage}</th>
+              </tr>
+            </thead>
+            <tbody>
               {snap.players
                 .filter((p) => p.teamId === team)
                 .sort(byScore)
                 .map((p) => (
-                  <li key={p.playerId} className={p.playerId === meId ? "me" : ""}>
-                    <span className="rt-avatar">{initials(p.nickname)}</span>
-                    <span className="rt-nick">
-                      {p.nickname}
+                  <tr key={p.playerId} className={p.playerId === meId ? "me" : ""}>
+                    <th scope="row">
+                      <span>{p.nickname}</span>
                       {p.playerId === mvp?.playerId && p.vitals.kills > 0 && (
-                        <span className="mvp">
-                          <IconCrown size={11} />
-                          {t.mvp}
-                        </span>
+                        <em>
+                          <IconCrown size={14} /> {t.mvp}
+                        </em>
                       )}
-                    </span>
-                    <b className="display">{p.vitals.kills}</b>
-                    <span className="display dim">{p.vitals.deaths}</span>
-                  </li>
+                    </th>
+                    <td className="display">{p.vitals.kills}</td>
+                    <td>{p.vitals.deaths}</td>
+                    <td>{p.vitals.assists}</td>
+                    <td>{p.vitals.damage}</td>
+                  </tr>
                 ))}
-            </ol>
-          </div>
+            </tbody>
+          </table>
         ))}
       </section>
 
       <footer className="results-actions">
-        <button className="btn ghost" onClick={() => confirm(vi.lobby.confirmLeave) && void game.leaveRoom()}>
-          <IconExit size={18} />
-          {t.leave}
-        </button>
         {me?.isHost ? (
           <button className="btn primary big" disabled={busy} onClick={() => void again()}>
             {t.newMatch}
           </button>
         ) : (
-          <p className="muted results-wait">{t.waitHost}</p>
+          <p className="label">{t.waitHost}</p>
         )}
+        <button className="btn quiet" onClick={() => confirm(vi.lobby.confirmLeave) && void game.leaveRoom()}>
+          {t.leave}
+        </button>
       </footer>
     </main>
   );

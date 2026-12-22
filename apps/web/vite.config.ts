@@ -48,8 +48,8 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#04060a",
-        theme_color: "#04060a",
+        background_color: "#14182b",
+        theme_color: "#14182b",
         categories: ["games"],
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -60,7 +60,7 @@ export default defineConfig({
       workbox: {
         // App shell: hashed JS/CSS, woff2 fonts, the page and icons. The ~15 MB onnxruntime wasm (lab only) is
         // left to the network; it is over the size limit anyway.
-        globPatterns: ["**/*.{js,css,html,woff2,svg}", "icons/*.png"],
+        globPatterns: ["**/*.{js,css,html,woff2,svg}", "icons/*.png", "weapons/*.webp"],
         globIgnores: ["**/ort*.js", "mediapipe/**", "models/**"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: "index.html",
@@ -84,5 +84,7 @@ export default defineConfig({
     }),
   ],
   worker: { format: "es", plugins: () => [arucoCommonJs()] },
+  // The dev server pre-bundles dependencies outside the plugin pipeline above: js-aruco2 needs its rewrite there too.
+  optimizeDeps: { rolldownOptions: { plugins: [arucoCommonJs()] } },
   server: { port: 5173 },
 });

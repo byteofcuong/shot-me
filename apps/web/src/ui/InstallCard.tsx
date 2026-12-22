@@ -33,7 +33,7 @@ export function InstallCard() {
   };
 
   return (
-    <aside className="install-card hud" aria-label={t.installTitle}>
+    <aside className="install-card" aria-label={t.installTitle}>
       <img className="install-icon" src="/icons/icon-192.png" alt="" width={44} height={44} />
       <div className="install-body">
         <strong>{t.installTitle}</strong>
@@ -51,7 +51,7 @@ export function InstallCard() {
             <IconDownload size={16} /> {t.install}
           </button>
         )}
-        <button className="btn ghost small" onClick={dismiss}>
+        <button className="btn quiet" onClick={dismiss}>
           {t.dismiss}
         </button>
       </div>

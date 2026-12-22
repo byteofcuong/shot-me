@@ -88,7 +88,7 @@ describe("rooms over sockets", () => {
     expect(await c.emitWithAck("CreateRoom", { nickname: "" })).toEqual({ ok: false, error: "invalid" });
     expect(await c.emitWithAck("JoinRoom", { roomCode: "ZZZZ", nickname: "A" })).toEqual({ ok: false, error: "room-not-found" });
     expect(await c.emitWithAck("SetReady", { ready: true })).toEqual({ ok: false, error: "not-in-room" });
-    expect(await c.emitWithAck("UpdateSettings", { killTarget: 999 })).toEqual({ ok: false, error: "invalid" });
+    expect(await c.emitWithAck("UpdateSettings", { roundsToWin: 999 })).toEqual({ ok: false, error: "invalid" });
   });
 
   it("resumes a session with the token after a reconnect, and moves the host when the host leaves", async () => {
@@ -116,7 +116,7 @@ describe("rooms over sockets", () => {
     await hostMoved;
   });
 
-  it("scans profiles over sockets: server keeps them private, counts down, and drops them on lobby (I8, I13)", async () => {
+  it("scans profiles over sockets: server keeps them private, opens the shop, and drops them on lobby (I8, I13)", async () => {
     const a = await client();
     const room = joined(await a.emitWithAck("CreateRoom", { nickname: "A" }));
     const b = await client();
@@ -159,9 +159,9 @@ describe("rooms over sockets", () => {
       ok: false,
       error: "bad-profile",
     });
-    const countdown = snapshot(a, (s) => s.state === "countdown");
+    const buying = snapshot(a, (s) => s.state === "buying");
     expect(await b.emitWithAck("ProfileSubmitted", { ...profile, subjectId: room.playerId })).toEqual({ ok: true });
-    await countdown;
+    await buying;
     expect(seen.join()).not.toContain(String(embeddings[0]![1]).slice(0, 8)); // no embedding ever broadcast
 
     const lobby = snapshot(a, (s) => s.state === "lobby");
@@ -178,5 +178,42 @@ describe("rooms over sockets", () => {
     expect(app.rooms.roomCount).toBe(before + 1);
     await c.emitWithAck("LeaveRoom", {});
     expect(app.rooms.roomCount).toBe(before);
+  });
+
+  it("one phone holds one seat: joining again leaves the old seat, a failed join keeps it", async () => {
+    const before = app.rooms.roomCount;
+    const [a, b] = [await client(), await client()];
+    const first = joined(await a.emitWithAck("CreateRoom", { nickname: "A" }));
+    const other = joined(await b.emitWithAck("CreateRoom", { nickname: "B" }));
+    expect(await b.emitWithAck("JoinRoom", { roomCode: first.roomCode === "ZZZZ" ? "YYYY" : "ZZZZ", nickname: "B" })).toEqual({
+      ok: false,
+      error: "room-not-found",
+    });
+    expect(app.rooms.getRoom(other.roomCode)?.players).toHaveLength(1);
+    joined(await b.emitWithAck("JoinRoom", { roomCode: first.roomCode, nickname: "B" }));
+    const again = joined(await b.emitWithAck("JoinRoom", { roomCode: first.roomCode, nickname: "B" }));
+    expect(app.rooms.getRoom(first.roomCode)?.players.map((p) => p.playerId)).toEqual([first.playerId, again.playerId]);
+    expect(app.rooms.roomCount).toBe(before + 1);
+    // Resuming the seat this socket already holds must not leave it.
+    joined(await b.emitWithAck("ResumeSession", { roomCode: first.roomCode, playerToken: again.playerToken }));
+    expect(app.rooms.getRoom(first.roomCode)?.players).toHaveLength(2);
+  });
+
+  it("tells players their Loadout again in the next match, even if nothing about it changed", async () => {
+    const [a, b] = [await client(), await client()];
+    const ra = joined(await a.emitWithAck("CreateRoom", { nickname: "A" }));
+    const rb = joined(await b.emitWithAck("JoinRoom", { roomCode: ra.roomCode, nickname: "B" }));
+    let told = 0;
+    b.on("LoadoutChanged", () => told++);
+    const embeddings = Array.from({ length: 8 }, (_, i) => Array.from({ length: 8 }, (_, j) => (i === j ? 1 : 0.1)));
+    for (const match of [1, 2]) {
+      await a.emitWithAck("SetReady", { ready: true });
+      await b.emitWithAck("SetReady", { ready: true });
+      await a.emitWithAck("StartMatch", {});
+      await a.emitWithAck("ProfileSubmitted", { subjectId: rb.playerId, embedderVersion: "v", embeddings });
+      await b.emitWithAck("ProfileSubmitted", { subjectId: ra.playerId, embedderVersion: "v", embeddings });
+      expect(told).toBe(match);
+      await a.emitWithAck("ReturnToLobby", {});
+    }
   });
 });

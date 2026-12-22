@@ -1,4 +1,5 @@
 import {
+  BuyItemSchema,
   CreateRoomSchema,
   EmptySchema,
   GEO_UPDATE_MIN_INTERVAL_MS,
@@ -23,6 +24,7 @@ import {
 import type { Server, Socket } from "socket.io";
 import type { z } from "zod";
 import * as combat from "../rules/combat.js";
+import * as economy from "../rules/economy.js";
 import * as rules from "../rules/engine.js";
 import { normalizeEmbeddings, type AppearanceProfile } from "../rules/profile.js";
 import { newPlayerId, newRoomCode, newToken } from "./ids.js";
@@ -34,6 +36,9 @@ interface Seat {
   roomCode: string;
   playerId: string;
 }
+
+/** Phase changes and respawns land within this of their deadline. */
+const TICK_MS = 250;
 
 const channel = (roomCode: string) => `room:${roomCode}`;
 
@@ -51,6 +56,8 @@ export class RoomManager {
   private readonly profiles = new Map<string, Map<string, AppearanceProfile>>();
   /** roomCode → playerId → latest GeoPose (server-stamped, I16). Dropped on `ended`/`lobby` (I7). */
   private readonly poses = new Map<string, Map<string, GeoPose>>();
+  /** `${roomCode}/${playerId}` → what LoadoutChanged last told them, to send only real changes. */
+  private readonly toldLoadout = new Map<string, string>();
   private readonly timer: NodeJS.Timeout;
 
   constructor(
@@ -58,7 +65,7 @@ export class RoomManager {
     private readonly now: () => number = Date.now,
   ) {
     io.on("connection", (socket) => this.attach(socket));
-    this.timer = setInterval(() => this.tickAll(), 1000);
+    this.timer = setInterval(() => this.tickAll(), TICK_MS);
     this.timer.unref();
   }
 
@@ -105,6 +112,8 @@ export class RoomManager {
     }
     this.rooms.set(roomCode, result.room);
     if (result.room.state === "lobby" || result.room.state === "ended") this.forget(roomCode);
+    // Phones drop their Loadout in the lobby, so the next match must send it even when it looks the same.
+    if (result.room.state === "lobby") for (const p of result.room.players) this.toldLoadout.delete(`${roomCode}/${p.playerId}`);
     const room = this.io.to(channel(roomCode));
     for (const ev of result.events) room.emit("MatchStateChanged", ev);
     for (const ev of result.combat) {
@@ -115,8 +124,27 @@ export class RoomManager {
       else if (ev.name === "Kill") room.emit("Kill", ev.data);
       else room.emit("Respawned", ev.data);
     }
-    if (!result.quiet) room.emit("RoomSnapshot", rules.toSnapshot(result.room, this.now()));
+    if (!result.quiet) {
+      room.emit("RoomSnapshot", rules.toSnapshot(result.room, this.now()));
+      for (const p of rules.active(result.room)) this.sendLoadout(result.room, p);
+    }
     return { ok: true };
+  }
+
+  /**
+   * Tells a player what they own when it changed. Spent ammo alone does not count (the shot's ack carries it, and a
+   * late copy here would overwrite newer local shots); a new life or round does, because it refills magazines.
+   */
+  private sendLoadout(room: rules.Room, p: rules.PlayerRecord): void {
+    if (room.round === 0) return;
+    const key = `${room.roomCode}/${p.playerId}`;
+    const sid = this.sockets.get(key);
+    if (!sid) return;
+    const { ammo: _ammo, ...owned } = economy.toLoadout(p);
+    const signature = JSON.stringify([owned, room.round, p.lives, p.status]);
+    if (this.toldLoadout.get(key) === signature) return;
+    this.toldLoadout.set(key, signature);
+    this.io.to(sid).emit("LoadoutChanged", economy.toLoadout(p));
   }
 
   private attach(socket: ClientSocket): void {
@@ -152,10 +180,21 @@ export class RoomManager {
       if (previous && previous !== socket.id) this.seats.delete(previous); // older tab loses the seat
       this.seats.set(socket.id, { roomCode, playerId });
       this.sockets.set(key, socket.id);
+      this.toldLoadout.delete(key); // a new connection knows nothing yet
       void socket.join(channel(roomCode));
     };
 
+    /** One phone, one seat: taking another leaves the old one, or it would sit in its room as a ghost. */
+    const vacate = (except?: Seat): void => {
+      const seat = this.seats.get(socket.id);
+      if (!seat || (seat.roomCode === except?.roomCode && seat.playerId === except.playerId)) return;
+      const room = this.rooms.get(seat.roomCode);
+      this.unseat(socket, false);
+      if (room) this.commit(seat.roomCode, rules.leaveRoom(room, seat.playerId, this.now()));
+    };
+
     on("CreateRoom", CreateRoomSchema, ({ nickname }): Ack<RoomJoined> => {
+      vacate();
       const ids = { playerId: newPlayerId(), token: newToken() };
       const roomCode = newRoomCode((c) => this.rooms.has(c));
       const room = rules.createRoom(roomCode, nickname, ids, this.now());
@@ -165,10 +204,16 @@ export class RoomManager {
     });
 
     on("JoinRoom", JoinRoomSchema, ({ roomCode, nickname }): Ack<RoomJoined> => {
-      const room = this.rooms.get(roomCode);
-      if (!room) return { ok: false, error: "room-not-found" };
       const ids = { playerId: newPlayerId(), token: newToken() };
-      const result = rules.joinRoom(room, nickname, ids, this.now());
+      const join = (): rules.Result => {
+        const room = this.rooms.get(roomCode);
+        return room ? rules.joinRoom(room, nickname, ids, this.now()) : rules.fail("room-not-found");
+      };
+      let result = join();
+      if (result.ok) {
+        vacate(); // may change or delete this very room: join what is left
+        result = join();
+      }
       if (!result.ok) return result;
       sit(roomCode, ids.playerId);
       this.commit(roomCode, result);
@@ -176,9 +221,15 @@ export class RoomManager {
     });
 
     on("ResumeSession", ResumeSessionSchema, ({ roomCode, playerToken }): Ack<RoomJoined> => {
-      const room = this.rooms.get(roomCode);
-      if (!room) return { ok: false, error: "room-not-found" };
-      const result = rules.resumeSession(room, playerToken);
+      const resume = (): ReturnType<typeof rules.resumeSession> => {
+        const room = this.rooms.get(roomCode);
+        return room ? rules.resumeSession(room, playerToken) : rules.fail("room-not-found");
+      };
+      let result = resume();
+      if (result.ok && result.playerId) {
+        vacate({ roomCode, playerId: result.playerId });
+        result = resume();
+      }
       if (!result.ok || !result.playerId) return { ok: false, error: result.ok ? "bad-token" : result.error };
       sit(roomCode, result.playerId);
       this.commit(roomCode, result);
@@ -200,11 +251,13 @@ export class RoomManager {
     ) => on(event, schema, (msg) => seated(({ roomCode, playerId }, room) => this.commit(roomCode, rule(room, playerId, msg))));
 
     simple("SetTeam", SetTeamSchema, (room, pid, { teamId }) => rules.setTeam(room, pid, teamId));
-    simple("SetReady", SetReadySchema, (room, pid, { ready }) => rules.setReady(room, pid, ready));
+    simple("SetReady", SetReadySchema, (room, pid, { ready }) => rules.setReady(room, pid, ready, this.now()));
     simple("UpdateSettings", UpdateSettingsSchema, (room, pid, patch) =>
       rules.updateSettings(room, pid, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))),
     );
     simple("StartMatch", EmptySchema, (room, pid) => rules.startMatch(room, pid));
+    simple("BuyItem", BuyItemSchema, (room, pid, { itemId }) => economy.buyItem(room, pid, itemId));
+    simple("UseMedkit", EmptySchema, (room, pid) => economy.useMedkit(room, pid));
     simple("ReturnToLobby", EmptySchema, (room, pid) => rules.returnToLobby(room, pid));
 
     on("ProfileSubmitted", ProfileSubmittedSchema, ({ subjectId, embedderVersion, embeddings }) =>
@@ -226,7 +279,7 @@ export class RoomManager {
 
     on("GeoPoseUpdate", GeoPoseUpdateSchema, (pose) =>
       seated(({ roomCode, playerId }, room): Ack => {
-        if (room.state !== "countdown" && room.state !== "live") return { ok: false, error: "bad-state" };
+        if (room.state !== "buying" && room.state !== "live" && room.state !== "round-over") return { ok: false, error: "bad-state" };
         let store = this.poses.get(roomCode);
         if (!store) this.poses.set(roomCode, (store = new Map()));
         const now = this.now();
@@ -266,6 +319,7 @@ export class RoomManager {
     const key = `${seat.roomCode}/${seat.playerId}`;
     if (this.sockets.get(key) !== socket.id) return; // a newer socket took over this player
     this.sockets.delete(key);
+    this.toldLoadout.delete(key);
     const room = this.rooms.get(seat.roomCode);
     if (markDisconnected && room) this.commit(seat.roomCode, rules.disconnect(room, seat.playerId, this.now()));
   }

@@ -16,7 +16,7 @@ import { CameraStartError, startCamera, stopCamera } from "../camera/camera.js";
 import { vi } from "../i18n/vi.js";
 import type { Delegate } from "../vision/assets.js";
 import { cropPerson } from "../vision/crop.js";
-import { PoseDetector } from "../vision/detector.js";
+import { PersonDetector } from "../vision/detector.js";
 import { colorEmbedder } from "../vision/embedders/color.js";
 import { createMobilenetEmbedder } from "../vision/embedders/mobilenet.js";
 import { createOsnetEmbedder } from "../vision/embedders/osnet.js";
@@ -88,7 +88,7 @@ export function LabPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const detectorRef = useRef<PoseDetector | null>(null);
+  const detectorRef = useRef<PersonDetector | null>(null);
   const embeddersRef = useRef<Embedder[]>([]);
   const rafRef = useRef(0);
   const profilesRef = useRef<LabProfile[]>(loadProfiles());
@@ -265,7 +265,7 @@ export function LabPage() {
       return;
     }
     try {
-      const detector = await PoseDetector.create(delegate);
+      const detector = await PersonDetector.create(delegate);
       detectorRef.current = detector;
       setUsedDelegate(detector.delegate);
       const [mobilenet, osnet] = await Promise.all([

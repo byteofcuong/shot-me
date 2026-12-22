@@ -35,7 +35,7 @@ function NumberField(props: {
   const { label, value, min, max, onChange } = props;
   return (
     <label className="print-field">
-      <span className="kicker">{label}</span>
+      <span className="label">{label}</span>
       <input
         type="number"
         inputMode="numeric"
@@ -67,7 +67,7 @@ export function PrintTags() {
         <a className="print-back" href="#/">
           {t.back}
         </a>
-        <span className="kicker">{t.kicker}</span>
+        <span className="label">{t.kicker}</span>
         <h1 className="display">{t.title}</h1>
         <p className="muted">{t.intro}</p>
         <ol className="print-steps">
@@ -81,7 +81,7 @@ export function PrintTags() {
           <NumberField label={t.copies} value={copies} min={1} max={2} onChange={setCopies} />
         </div>
         <button className="btn primary big" onClick={() => window.print()}>
-          {t.print} · {ids.length * copies} A4
+          {t.print} ({ids.length * copies} A4)
         </button>
       </section>
 

@@ -3,7 +3,14 @@
  * Every client → server message is validated with these schemas before the server acts on it.
  */
 import { z } from "zod";
-import { MAX_PLAYERS_PER_TEAM, type MatchSettings, type WeaponId } from "./constants.js";
+import {
+  MAX_PLAYERS_PER_TEAM,
+  SHOP_ITEM_IDS,
+  WEAPON_IDS,
+  type MatchSettings,
+  type ShopItemId,
+  type WeaponId,
+} from "./constants.js";
 import type { RejectReason } from "./fusion.js";
 import type { GeoPose, HitZone, TeamId } from "./types.js";
 
@@ -11,19 +18,31 @@ export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O: easy to
 export const ROOM_CODE_LENGTH = 4;
 export const MAX_PLAYERS_PER_ROOM = MAX_PLAYERS_PER_TEAM * 2;
 export const NICKNAME_MAX = 16;
-/** Seconds a disconnected player keeps their seat in the lobby. During a match the seat is kept. */
+/** Seconds a disconnected player keeps their seat in the lobby. During a match only the host role moves on. */
 export const RECONNECT_GRACE_SEC = 30;
+/** A room whose players have all been disconnected for this long is deleted, whatever its state. */
+export const ABANDONED_ROOM_SEC = 180;
+/** Shopping time before every round. Everyone `ready` cuts it down to COUNTDOWN_SEC. */
+export const BUY_SEC = 30;
+/** The last seconds of `buying`, shown as a big countdown. */
 export const COUNTDOWN_SEC = 5;
+/** How long the round result stays up before the next `buying` (or `ended`). */
+export const ROUND_OVER_SEC = 6;
 /** AppearanceProfile size bounds (ontology I15). The scanner collects PROFILE_TARGET_EMBEDDINGS. */
 export const PROFILE_MIN_EMBEDDINGS = 8;
-export const PROFILE_TARGET_EMBEDDINGS = 16;
+export const PROFILE_TARGET_EMBEDDINGS = 20;
 export const PROFILE_MAX_EMBEDDINGS = 24;
 export const EMBEDDING_MIN_DIM = 8;
 export const EMBEDDING_MAX_DIM = 2048;
 /** A ShotClaim whose `t` is further than this from server time is refused (ontology I17). */
 export const SHOT_MAX_SKEW_MS = 2500;
-/** Shots of one weapon may arrive this much faster than its fire rate (network jitter). */
+/** Shots of one weapon must be fired (by their `t`) at least this share of its fire interval apart. */
 export const FIRE_RATE_TOLERANCE = 0.75;
+/**
+ * Mobile networks deliver shots in bunches: a weapon may be this far ahead of its fire rate on arrival. At least one
+ * interval of the slowest gun, or its second shot after a network stall would be refused.
+ */
+export const SHOT_BURST_MS = 1500;
 /** GeoPoseUpdate faster than this is ignored. */
 export const GEO_UPDATE_MIN_INTERVAL_MS = 400;
 /** AprilTag family printed for `apriltag` mode, and its id range (587 codes in 36h11). */
@@ -31,9 +50,10 @@ export const TAG_FAMILY = "APRILTAG_36h11";
 export const TAG_ID_MAX = 586;
 
 export const TeamIdSchema = z.enum(["red", "blue"]);
-export const WeaponIdSchema = z.enum(["pistol", "rifle", "sniper"]) satisfies z.ZodType<WeaponId>;
+export const WeaponIdSchema = z.enum(WEAPON_IDS as [WeaponId, ...WeaponId[]]);
+export const ShopItemIdSchema = z.enum(SHOP_ITEM_IDS as unknown as [ShopItemId, ...ShopItemId[]]);
 export const HitZoneSchema = z.enum(["head", "torso", "limb"]) satisfies z.ZodType<HitZone>;
-export const MatchStateSchema = z.enum(["lobby", "scanning", "countdown", "live", "ended"]);
+export const MatchStateSchema = z.enum(["lobby", "scanning", "buying", "live", "round-over", "ended"]);
 export type MatchState = z.infer<typeof MatchStateSchema>;
 export const PlayerStatusSchema = z.enum(["joined", "profiled", "alive", "dead", "left"]);
 export type PlayerStatus = z.infer<typeof PlayerStatusSchema>;
@@ -53,8 +73,9 @@ export const NicknameSchema = z
   .regex(/^[^<>]+$/);
 
 export const MatchSettingsSchema = z.object({
-  killTarget: z.number().int().min(1).max(100),
-  durationSec: z.number().int().min(60).max(30 * 60),
+  roundsToWin: z.number().int().min(1).max(7),
+  livesPerRound: z.number().int().min(1).max(5),
+  roundSec: z.number().int().min(60).max(10 * 60),
   respawnSec: z.number().int().min(3).max(30),
   detectionMode: z.enum(["fusion", "apriltag"]),
 }) satisfies z.ZodType<MatchSettings>;
@@ -129,15 +150,54 @@ export type ShotClaim = z.infer<typeof ShotClaimSchema>;
 export const ReloadSchema = z.object({ weaponId: WeaponIdSchema });
 export type Reload = z.infer<typeof ReloadSchema>;
 
+/** Only during `buying`. */
+export const BuyItemSchema = z.object({ itemId: ShopItemIdSchema });
+export type BuyItem = z.infer<typeof BuyItemSchema>;
+
 // ---- server → client ----------------------------------------------------------------------------------
 
 /** Public part of a player's state during a match. */
 export interface PlayerVitals {
   hp: number;
+  /** Lives left this round, the current one included. `dead` with 0 lives = out until the next round. */
+  lives: number;
   kills: number;
   deaths: number;
-  /** Server time of the respawn while `dead`, else null. */
+  assists: number;
+  /** Damage dealt in the match, vest included. */
+  damage: number;
+  /** Server time of the respawn while `dead` with lives left, else null. */
   respawnAt: number | null;
+  /** Server time until which the player cannot be hit after a respawn, else null. */
+  protectedUntil: number | null;
+  /** Visible equipment. */
+  vest: number;
+  helmet: boolean;
+  primary: WeaponId | null;
+}
+
+/** Worn protection. `vest` points are used up by damage (ontology I24). */
+export interface Armor {
+  vest: number;
+  helmet: boolean;
+}
+
+/** What a player owns. Sent only to that player: money and ammo are nobody else's business. */
+export interface Loadout {
+  money: number;
+  primary: WeaponId | null;
+  sidearm: WeaponId;
+  armor: Armor;
+  medkits: number;
+  /** One entry per carried weapon. */
+  ammo: AmmoState[];
+}
+
+/** Outcome of the last finished round. */
+export interface RoundResult {
+  round: number;
+  winner: TeamId | "draw";
+  reason: "eliminated" | "time";
 }
 
 /** One weapon's magazine, sent only to its owner (ack of ShotClaim / Reload). */
@@ -173,12 +233,14 @@ export interface RoomSnapshot {
   state: MatchState;
   settings: MatchSettings;
   players: PublicPlayer[];
-  /** ms since epoch, server clock. */
-  countdownEndsAt: number | null;
-  endsAt: number | null;
+  /** 1-based; 0 before the first round. */
+  round: number;
+  /** When the running timed state (`buying`, `live`, `round-over`) ends: ms since epoch, server clock. */
+  phaseEndsAt: number | null;
+  lastRound: RoundResult | null;
   /** Empty outside `scanning`. */
   scanAssignments: ScanAssignment[];
-  /** Kills per team in the current match. */
+  /** Rounds won per team in the current match. */
   scores: Record<TeamId, number>;
   /** Set when the match is `ended`. */
   winner: TeamId | "draw" | null;
@@ -189,7 +251,11 @@ export interface Hit {
   shotId: string;
   shooterId: string;
   targetId: string;
+  /** Damage of the bullet. A killing shot may carry more than the target had left; `PlayerVitals.damage` counts only what was lost. */
   damage: number;
+  /** The part of `damage` the vest took. */
+  absorbed: number;
+  vestBroken: boolean;
   hitZone: HitZone;
   /** Target's hp after the hit. */
   hp: number;
@@ -199,6 +265,16 @@ export interface Kill {
   killerId: string;
   victimId: string;
   weaponId: WeaponId;
+  headshot: boolean;
+  /** First kill of the round. */
+  firstBlood: boolean;
+  /** Kills chained within MULTI_KILL_WINDOW_MS, this one included. */
+  multiKill: number;
+  /** The victim has no lives left this round. */
+  eliminated: boolean;
+  /** Money the killer earned. */
+  reward: number;
+  assistIds: string[];
 }
 
 export interface Respawned {
@@ -212,8 +288,8 @@ export interface ShotRejected {
 
 export interface MatchStateChanged {
   state: MatchState;
-  countdownEndsAt: number | null;
-  endsAt: number | null;
+  round: number;
+  phaseEndsAt: number | null;
 }
 
 /** Ack payload of CreateRoom / JoinRoom / ResumeSession. */
@@ -241,6 +317,10 @@ export const ERROR_CODES = [
   "fire-rate",
   "reloading",
   "tag-taken",
+  "not-owned",
+  "already-owned",
+  "not-enough-money",
+  "no-effect",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -261,6 +341,8 @@ export interface ClientToServerEvents {
   GeoPoseUpdate: (msg: GeoPose, ack?: (res: Ack) => void) => void;
   ShotClaim: (msg: ShotClaim, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
   Reload: (msg: Reload, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
+  BuyItem: (msg: BuyItem, ack: (res: Ack) => void) => void;
+  UseMedkit: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
 }
 
 export interface ServerToClientEvents {
@@ -270,4 +352,6 @@ export interface ServerToClientEvents {
   Kill: (msg: Kill) => void;
   Respawned: (msg: Respawned) => void;
   ShotRejected: (msg: ShotRejected) => void;
+  /** To its owner only, whenever something other than spent ammo changed. */
+  LoadoutChanged: (msg: Loadout) => void;
 }

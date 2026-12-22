@@ -16,8 +16,21 @@ export interface Landmark extends Point {
   visibility: number;
 }
 
-/** One detected person: 33 BlazePose landmarks plus a derived box. */
+/** Body regions estimated from a silhouette box, for people the pose model cannot read. */
+export interface BodyParts {
+  head: Rect;
+  torso: Rect;
+  legs: Rect;
+}
+
+/**
+ * One detected person. From the pose model: 33 BlazePose landmarks plus a derived box. From the body detector (face
+ * covered by a phone, back turned, far away): no landmarks, only the box and `parts` estimated from it.
+ */
 export interface Person {
   landmarks: Landmark[];
   bbox: Rect;
+  parts?: BodyParts;
+  /** Stable across frames while the tracker follows this person. */
+  trackId?: number;
 }

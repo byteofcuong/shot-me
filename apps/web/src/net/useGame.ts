@@ -4,10 +4,12 @@ import type {
   ClientToServerEvents,
   ErrorCode,
   GeoPose,
+  Loadout,
   MatchSettings,
   RoomJoined,
   RoomSnapshot,
   ServerToClientEvents,
+  ShopItemId,
   ShotClaim,
   TeamId,
   WeaponId,
@@ -31,6 +33,8 @@ export interface Game {
   connection: Connection;
   session: RoomJoined | null;
   snapshot: RoomSnapshot | null;
+  /** This player's money, weapons and gear. Null until the first `buying`. */
+  loadout: Loadout | null;
   /** serverTime − Date.now(), to show server deadlines on the local clock. */
   clockOffset: number;
   createRoom(nickname: string): Promise<ActionError | null>;
@@ -50,6 +54,9 @@ export interface Game {
   /** Sends a ShotClaim; the server answers with this weapon's magazine (only the server decides Hit). */
   fire(claim: ShotClaim): Promise<AmmoResult>;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
+  /** Shop, only during `buying`. The new Loadout arrives as LoadoutChanged. */
+  buyItem(itemId: ShopItemId): Promise<ActionError | null>;
+  useMedkit(): Promise<ActionError | null>;
   /** Fire-and-forget GeoPoseUpdate (about once a second while playing). */
   sendGeoPose(pose: GeoPose): void;
 }
@@ -61,6 +68,7 @@ export function useGame(): Game {
   const [connection, setConnection] = useState<Connection>("waking");
   const [session, setSession] = useState<RoomJoined | null>(loadSession);
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
+  const [loadout, setLoadout] = useState<Loadout | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const sessionRef = useRef(session);
   const listeners = useRef(new Map<CombatEventName, Set<(data: never) => void>>());
@@ -69,7 +77,10 @@ export function useGame(): Game {
     sessionRef.current = s;
     saveSession(s);
     setSession(s);
-    if (!s) setSnapshot(null);
+    if (!s) {
+      setSnapshot(null);
+      setLoadout(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -107,7 +118,9 @@ export function useGame(): Game {
       socket.on("RoomSnapshot", (snap) => {
         setSnapshot(snap);
         setClockOffset(snap.serverTime - Date.now());
+        if (snap.state === "lobby") setLoadout(null);
       });
+      socket.on("LoadoutChanged", setLoadout);
       for (const name of ["Hit", "Kill", "Respawned", "ShotRejected"] as const) {
         socket.on(name, ((data: never) => {
           listeners.current.get(name)?.forEach((h) => h(data));
@@ -176,6 +189,7 @@ export function useGame(): Game {
       connection,
       session,
       snapshot: session && snapshot?.roomCode === session.roomCode ? snapshot : null,
+      loadout,
       clockOffset,
       createRoom: (nickname) => enter("CreateRoom", { nickname }),
       joinRoom: (roomCode, nickname) => enter("JoinRoom", { roomCode, nickname }),
@@ -194,11 +208,13 @@ export function useGame(): Game {
       on,
       fire: (claim) => ammoCall("ShotClaim", claim),
       reload: (weaponId) => ammoCall("Reload", { weaponId }),
+      buyItem: (itemId) => simple("BuyItem", { itemId }),
+      useMedkit: () => simple("UseMedkit", {}),
       sendGeoPose: (pose) => {
         const socket = socketRef.current;
         if (socket?.connected) socket.emit("GeoPoseUpdate", pose);
       },
     }),
-    [connection, session, snapshot, clockOffset, enter, call, simple, remember, on, ammoCall],
+    [connection, session, snapshot, loadout, clockOffset, enter, call, simple, remember, on, ammoCall],
   );
 }
