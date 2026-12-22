@@ -73,6 +73,32 @@ describe("joining and teams", () => {
   });
 });
 
+describe("masks (I32)", () => {
+  it("gives everyone the mask they asked for, or the first free one of their team", () => {
+    let room = createRoom("ABCD", "Host", ids(1), T0, "lens");
+    room = ok(joinRoom(room, "P2", ids(2), T0, "lens")); // other team: free there
+    room = ok(joinRoom(room, "P3", ids(3), T0, "lens")); // red again: taken
+    room = ok(joinRoom(room, "P4", ids(4), T0));
+    expect(toSnapshot(room, T0).players.map((p) => p.mask)).toEqual(["lens", "lens", "cone", "cone"]);
+  });
+
+  it("never lets two teammates look the same, whatever they ask for", () => {
+    let room = createRoom("ABCD", "Host", ids(1), T0, "slit");
+    for (let i = 2; i <= 8; i++) room = ok(joinRoom(room, `P${i}`, ids(i), T0, "slit"));
+    for (const team of ["red", "blue"])
+      expect(new Set(room.players.filter((p) => p.teamId === team).map((p) => p.mask)).size).toBe(4);
+  });
+
+  it("looks for the wanted mask again after a change of team, and leaves the others alone", () => {
+    let room = createRoom("ABCD", "Host", ids(1), T0, "lens");
+    room = ok(joinRoom(room, "P2", ids(2), T0, "plain"));
+    room = ok(joinRoom(room, "P3", ids(3), T0, "lens"));
+    expect(room.players[2]!.mask).toBe("cone");
+    room = ok(setTeam(room, "p3", "blue"));
+    expect(room.players.map((p) => p.mask)).toEqual(["lens", "plain", "lens"]);
+  });
+});
+
 describe("host and leaving (I11)", () => {
   it("passes host to the earliest-joined remaining player and deletes empty rooms", () => {
     let room = roomWith(3);

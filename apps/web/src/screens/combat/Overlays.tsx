@@ -3,7 +3,7 @@ import { vi } from "../../i18n/vi.js";
 import type { Game } from "../../net/useGame.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 import { weaponPicture } from "../../ui/format.js";
-import { Lineup, maskOf, portrait } from "../../ui/masks.js";
+import { Lineup, portrait } from "../../ui/masks.js";
 import { RoundPips } from "./TopBar.js";
 
 const t = vi.combat;
@@ -25,7 +25,7 @@ export function DeathScreen({
   return (
     <div className="death">
       {killer && (
-        <img className="death-who" src={portrait(maskOf(game.snapshot!.players, killer), killer.teamId)} alt="" />
+        <img className="death-who" src={portrait(killer.mask, killer.teamId)} alt="" />
       )}
       <div className={`death-card tc-${killer?.teamId ?? (me.teamId === "red" ? "blue" : "red")}`}>
         <h2 className="display">{out ? t.outTitle : killer ? t.killedBy(killer.nickname) : t.down}</h2>
@@ -65,7 +65,6 @@ export function RoundOver({ game, me }: { game: Game; me: PublicPlayer }) {
     <div className={`round-over ${last.winner === "draw" ? "is-draw" : `tc-${last.winner}`}`} role="status">
       {last.winner !== "draw" && (
         <Lineup
-          players={snap.players}
           who={snap.players
             .filter((p) => p.teamId === last.winner && p.status !== "left")
             .sort((a, b) => b.vitals.kills - a.vitals.kills)}

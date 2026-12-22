@@ -1,20 +1,26 @@
 # Key art
 
-Everything under `apps/web/public/art` and `apps/web/public/icons` is rendered from these scripts with Blender 4.5. No outside assets, except the
-letter shapes of Chakra Petch (SIL OFL), which the app already ships.
+The players: `apps/web/public/art`, `apps/web/public/icons` and `apps/web/src/assets/players` are made from these scripts with Blender 4.5.
+No outside assets. Everyone wears the same black jumpsuit; the helmet and the pose tell players apart, and only the helmet has colour.
 
 Work in an empty folder outside the repo, called `OUT` below. `blender` is the Blender executable.
 
-1. Export the game's guns: start the web dev server, then `python tools/key-art/export_guns.py` (see its header).
-2. Build the four players: `blender -b --python tools/key-art/build.py -- tiger OUT/guns OUT/figs`, then `falcon`, `dragon`, `buffalo`.
-3. Unpack the font: `python -c "from fontTools.ttLib import TTFont as T; f=T('apps/web/node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-italic.woff2'); f.flavor=None; f.save('OUT/chakra.ttf')"`
-4. Render (no more than two or three at once: each needs a lot of GPU memory):
-   - `blender -b --python tools/key-art/squad.py -- OUT/figs OUT/squad.png 1160 160`
-   - `blender -b --python tools/key-art/squad.py -- OUT/figs OUT/heat.png 1160 64 heat`
-   - `blender -b --python tools/key-art/wordmark.py -- OUT/chakra.ttf OUT/word.png 1100 96`
-   - `blender -b --python tools/key-art/wordmark.py -- OUT/chakra.ttf OUT/wordheat.png 1100 48 heat`
-   - `blender -b --python tools/key-art/busts.py -- OUT/figs OUT/busts 560 96 tiger buffalo falcon dragon icon`
-5. Pack for the app: `python tools/key-art/pack.py OUT`.
+1. Export the game's guns to `OUT/guns`: start the web dev server, then run `export_guns.py` (see its header).
+2. Model (about half a minute; the two can run together):
+   - `blender -b --python tools/key-art/body.py -- OUT`
+   - `blender -b --python tools/key-art/parts.py -- OUT`
+3. Pose the body and let the suit fall on it, about a minute each, two at a time at most:
+   `blender -b --python tools/key-art/drape.py -- OUT cone plain slit lens`
+4. Pictures, then models for the home screen:
+   - `blender -b --python tools/key-art/render.py -- OUT cone plain slit lens`
+   - `blender -b --python tools/key-art/export_glb.py -- OUT cone plain slit lens`
+5. Pack for the app:
+   - `python tools/key-art/pack.py OUT`
+   - `node tools/key-art/pack_glb.mjs OUT`
 
-Where things are: `sdf.py` is the modelling kit (plates cut from distance fields, blades, horns), `helmets.py` the four helmets, `figure.py` the
-jacket, pose and gun. Set `VOX=0.002` when building for a quick look; the default is finer and about five times slower.
+Where things are: `cast.py` has the four poses, `parts.py` the helmets, boots and belt, `body.py` the mannequin and the cut of the suit, `member.py`
+puts one player together, `stage.py` has the materials and lights, `sdf.py` is the modelling kit. The materials for the browser are in
+`apps/web/src/fx/hero.ts`.
+
+A new mask needs: a pose in `cast.py`, a helmet of the same name in `parts.py` (extra pieces are called `<name>-…`), an entry in `MASKS`
+(`packages/shared/src/protocol.ts`), a name in `vi.ts` and a model in `hero.ts`.

@@ -25,7 +25,7 @@ export class Particles {
 
   /** From the muzzle to the point the bullet flies to. */
   tracer(from: { x: number; y: number }, to: { x: number; y: number }): void {
-    this.add({ kind: "tracer", x: from.x, y: from.y, vx: to.x - from.x, vy: to.y - from.y, life: 0.09, color: "#ffe9a8", size: 2.5 });
+    this.add({ kind: "tracer", x: from.x, y: from.y, vx: to.x - from.x, vy: to.y - from.y, life: 0.09, color: "#ffffff", size: 2.5 });
   }
 
   impact(x: number, y: number, head: boolean): void {
@@ -35,25 +35,24 @@ export class Particles {
       const v = 140 + Math.random() * (head ? 420 : 280);
       this.add({
         kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
-        life: 0.22 + Math.random() * 0.22, color: head ? "#ffd21a" : "#ffffff", size: 2 + Math.random() * 2,
+        life: 0.22 + Math.random() * 0.22, color: head ? "#ff2408" : "#ffffff", size: 2 + Math.random() * 2,
       });
     }
-    this.add({ kind: "ring", x, y, life: 0.22, color: head ? "#ffd21a" : "#ffffff", size: head ? 46 : 30 });
+    this.add({ kind: "ring", x, y, life: 0.22, color: head ? "#ff2408" : "#ffffff", size: head ? 46 : 30 });
   }
 
-  /** The victim breaks up into shards of their team colour. */
+  /** A few shards in the victim's team colour, and one ring. */
   kill(x: number, y: number, color: string): void {
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 16; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = 120 + Math.random() * 620;
       this.add({
         kind: "shard", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160,
-        life: 0.5 + Math.random() * 0.5, color: i % 4 === 0 ? "#ffffff" : i % 4 === 1 ? "#ffd21a" : color,
+        life: 0.5 + Math.random() * 0.5, color,
         size: 5 + Math.random() * 11, spin: (Math.random() - 0.5) * 22,
       });
     }
     this.add({ kind: "ring", x, y, life: 0.4, color, size: 170 });
-    this.add({ kind: "ring", x, y, life: 0.28, color: "#ffffff", size: 110 });
   }
 
   step(dtMs: number): void {

@@ -5,13 +5,15 @@ export const vi = {
   home: {
     lab: "Phòng thử nghiệm nhận diện",
     pitch: "Bắn súng ngoài đời thật, camera là ống ngắm.",
-    nickname: "Biệt danh",
-    nicknamePlaceholder: "Tên bạn trong trận",
+    nickname: "Tên của bạn",
+    hero: (mask: string) => `Nhân vật của bạn: ${mask}. Vuốt ngang để xoay.`,
+    pickMask: "Chọn mũ",
     create: "Tạo phòng",
-    orJoin: "Hoặc vào phòng của bạn bè",
+    enterCode: "Nhập mã",
+    cancelJoin: "Không nhập mã nữa",
     codeLabel: "Mã phòng 4 chữ",
     join: "Vào phòng",
-    needNickname: "Nhập biệt danh trước đã",
+    needNickname: "Nhập tên của bạn trước đã",
   },
   connection: {
     online: "Online",
@@ -21,7 +23,7 @@ export const vi = {
     offline: "Mất kết nối, đang thử lại",
   },
   /** The mask a player wears for the match (`ui/masks.tsx`). */
-  masks: { tiger: "Hổ", buffalo: "Trâu", falcon: "Ưng", dragon: "Rồng" },
+  masks: { cone: "Nón Lá", plain: "Vô Diện", slit: "Vạch Đen", lens: "Mắt Thần" },
   lobby: {
     room: "Phòng",
     share: "Mời bạn",

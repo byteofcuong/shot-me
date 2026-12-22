@@ -167,6 +167,15 @@ Theo phản hồi: trễ khi trúng đạn, nhân vật xấu, giao diện chưa
 - Sảnh thành đội hình, làm lại cửa hàng, HUD, màn bị hạ, kết quả hiệp và trận.
 - Còn lại: đo độ trễ và cảm giác từng khẩu súng trên điện thoại thật.
 
+## Phase 10 — Ngầu mà đơn giản
+
+Theo phản hồi: hình cũ "rối chứ không ngầu" (ADR 0011):
+
+- Bốn nhân vật mới: đồ liền màu đen, mũ trơn màu đội. Dựng bằng Blender, vải mô phỏng thật.
+- Trang chủ có nhân vật 3D xoay được và chọn mũ. Mũ theo người chơi vào phòng, cả đội không trùng.
+- Mọi màn hình dùng xám, đen, trắng và hai màu đội; khối phẳng, chữ thật đậm.
+- Còn lại: xem trên điện thoại thật, nhất là tốc độ xoay ở trang chủ và độ rõ của HUD ngoài nắng.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:

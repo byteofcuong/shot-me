@@ -12,8 +12,8 @@ import { coverTransform } from "../vision/zones.js";
 
 const t = vi.scan;
 const TARGET_FPS = 15;
-const GOOD = "#ffd21a";
-const NOT_YET = "#ffffff";
+const GOOD = "#ffffff";
+const NOT_YET = "rgba(255,255,255,0.55)";
 
 /** Landmark pairs drawn as the skeleton (BlazePose indices): arms, torso, legs. */
 const BONES: [number, number][] = [
@@ -109,8 +109,8 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
     ctx.save();
     ctx.lineCap = "round";
     for (const [width, stroke] of [
-      [7, "rgba(20,24,43,0.8)"],
-      [3.5, color],
+      [7, "rgba(8,8,10,0.8)"],
+      [good ? 4.5 : 2.5, color],
     ] as const) {
       ctx.lineWidth = width;
       ctx.strokeStyle = stroke;
@@ -125,7 +125,7 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
       }
       ctx.stroke();
     }
-    ctx.lineWidth = 4;
+    ctx.lineWidth = good ? 6 : 2;
     ctx.strokeStyle = color;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
 

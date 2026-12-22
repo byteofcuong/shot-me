@@ -7,9 +7,9 @@ export interface Announcement {
   sub: string | null;
   tags: string[];
   reward: number;
-  /** 1–4: multi-kills get a bigger, hotter plate. */
+  /** 1–4: multi-kills get bigger words. */
   level: number;
-  /** Portrait of the player who fell. */
+  /** Helmet of the player who fell. */
   victim: string | null;
 }
 
@@ -22,8 +22,8 @@ export function Announcer({ card }: { card: Announcement | undefined }) {
       <div key={card.id} className={`kill-card level-${card.level}`} role="status">
         {card.victim && <img className="kill-victim" src={card.victim} alt="" />}
         <div className="kill-plate">
-          {/* Long names shrink instead of being cut: the italic face is about 0.56em wide per letter. */}
-          <b className="display" style={{ "--fit": `${(100 - 24) / (card.title.length * 0.56)}vw` } as CSSProperties}>
+          {/* Long names shrink instead of being cut: the heavy face is about 0.6em wide per letter. */}
+          <b className="display" style={{ "--fit": `${(100 - 12) / (card.title.length * 0.6)}vw` } as CSSProperties}>
             {card.title}
           </b>
         </div>

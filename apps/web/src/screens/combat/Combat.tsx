@@ -13,7 +13,7 @@ import { compassPoint } from "../../sensors/heading.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 import { enterGameFullscreen, exitGameFullscreen } from "../../ui/fullscreen.js";
 import { IconShield, IconWarn } from "../../ui/Icons.js";
-import { maskOf, portrait } from "../../ui/masks.js";
+import { facePicture, portrait } from "../../ui/masks.js";
 import { Announcer, type Announcement } from "./Announcer.js";
 import { Controls } from "./Controls.js";
 import { CombatEngine, NO_AIM, type Aim } from "./engine.js";
@@ -301,7 +301,7 @@ export function Combat({ game }: { game: Game }) {
         });
         if (kill.killerId === meId) {
           const c = centre();
-          fx.current?.kill(c.x, c.y, victim?.teamId === "red" ? "#ff3b3b" : "#17b4ff");
+          fx.current?.kill(c.x, c.y, victim?.teamId === "red" ? "#ff2408" : "#0f5cff");
           const chain = kill.multiKill > 1 ? (t.chain[kill.multiKill] ?? t.chainMore(kill.multiKill)) : null;
           announce({
             title: chain ?? (kill.headshot ? t.headshot : t.killed(name)),
@@ -313,7 +313,7 @@ export function Combat({ game }: { game: Game }) {
             ],
             reward: kill.reward,
             level: Math.min(kill.multiKill, 4),
-            victim: victim ? portrait(maskOf(now$.current.snap.players, victim), victim.teamId) : null,
+            victim: victim ? facePicture(victim.mask, victim.teamId) : null,
           });
           window.setTimeout(() => sfx.kill(kill.headshot, kill.multiKill), 90);
           buzz([30, 40, 80]);
@@ -447,7 +447,7 @@ export function Combat({ game }: { game: Game }) {
             )}
             {!aiReady && phase === "ready" && <span className="tag off">{vi.scan.aiLoading}</span>}
           </div>
-          <KillFeed items={feed} players={snap.players} meId={meId} />
+          <KillFeed items={feed} meId={meId} />
         </>
       )}
 
@@ -461,7 +461,6 @@ export function Combat({ game }: { game: Game }) {
       {phase === "ready" && live && (
         <Controls
           me={me}
-          players={snap.players}
           maxHp={MAX_HP}
           loadout={game.loadout}
           arsenal={arsenal}
@@ -502,18 +501,20 @@ export function Combat({ game }: { game: Game }) {
       {(phase === "arm" || phase === "error" || (phase === "starting" && !shopping)) && (
         <div className="arm">
           <div className="arm-body">
-            <img className="arm-who" src={portrait(maskOf(snap.players, me), me.teamId)} alt="" />
-            <h1 className="display">{t.armTitle(vi.masks[maskOf(snap.players, me)])}</h1>
-            <p>{t.armHint}</p>
-            <ul>
-              <li>
-                <IconWarn size={18} /> {vi.safety}
-              </li>
-              <li>
-                <IconShield size={18} /> {vi.privacy}
-              </li>
-            </ul>
-            {phase === "error" && <p className="arm-error">{error}</p>}
+            <h1 className="display">{t.armTitle(vi.masks[me.mask])}</h1>
+            <img className="arm-who" src={portrait(me.mask, me.teamId)} alt="" />
+            <div className="arm-text">
+              <p>{t.armHint}</p>
+              <ul>
+                <li>
+                  <IconWarn size={18} /> {vi.safety}
+                </li>
+                <li>
+                  <IconShield size={18} /> {vi.privacy}
+                </li>
+              </ul>
+              {phase === "error" && <p className="arm-error">{error}</p>}
+            </div>
             <button className="btn primary big" disabled={phase === "starting"} onClick={() => void arm()}>
               {phase === "starting" ? t.arming : t.armButton}
             </button>
@@ -539,7 +540,7 @@ function GoSplash({ round, matchPoint }: { round: number; matchPoint: boolean })
   return (
     <div className="go-splash" role="status">
       <span className="display">{matchPoint ? vi.round.matchPoint : vi.round.title(round)}</span>
-      <b className="display molten">{t.go}</b>
+      <b className="display">{t.go}</b>
     </div>
   );
 }

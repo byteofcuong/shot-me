@@ -39,7 +39,7 @@ Ký hiệu privacy: **device-only** = không bao giờ rời máy · **server** 
 | `AmmoState`       | Băng đạn          | Đạn của một `Weapon` của một người; server giữ, chỉ gửi cho chính người đó (qua ack và `Loadout`)                                               | `weaponId`, `ammo`, `reloadEndsAt: number \| null`                                                                                                         | server → chủ súng                                             |
 | `TagBinding`      | Mã dán áo         | Một AprilTag in sẵn (họ 36h11) gắn với một người chơi trong chế độ `apriltag`; quét ở `scanning`, dùng hết trận                                 | `playerId`, `tagId` (0…`TAG_ID_MAX`), người quét                                                                                                           | public (`PublicPlayer.tagId`): mã in trên áo vốn ai cũng thấy |
 | `Prediction`      | Đoán trước        | Kết quả điện thoại đoán ngay lúc bóp cò để hiện dấu trúng; **chỉ là hình ảnh**, `Hit` hoặc `ShotRejected` sửa lại (`game/predict.ts`, ADR 0010) | `shotId`, `zone`, `damage` (**device-only**)                                                                                                               |
-| `Mask`            | Mặt nạ            | Nhân vật của một người trong trận, suy ra từ thứ tự trong đội (`ui/masks.tsx`); không gửi qua mạng                                              | `'tiger' \| 'buffalo' \| 'falcon' \| 'dragon'`                                                                                                             |
+| `Mask`            | Mũ                | Nhân vật của một người: chọn ở trang chủ, gửi kèm `CreateRoom`/`JoinRoom`, server giữ cho cả đội không trùng (I32); công khai qua `PublicPlayer.mask` | `'cone' \| 'plain' \| 'slit' \| 'lens'` (Nón Lá, Vô Diện, Vạch Đen, Mắt Thần)                                                                             |
 
 ## 3. States
 
@@ -159,6 +159,8 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
   dù có người ngay cạnh tâm ngắm (ADR 0009).
 - I30. `Prediction` không bao giờ đổi máu, giáp, mạng hay điểm trên màn hình; các số đó chỉ lấy từ server.
 - I31. Súng có `burst`: tốc độ trung bình (`sustainedRateMs`) tính cả lúc nghỉ, và server chặn theo số đó.
+- I32. Trong một đội không có hai `Mask` giống nhau. Mũ đã có đồng đội đội thì người vào sau nhận mũ trống đầu tiên; đổi đội thì xét lại
+  từ mũ người đó muốn, người khác giữ nguyên mũ.
 
 ## Changelog
 
@@ -171,3 +173,4 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
 - 2026-12-22 — v6 (Phase 7): đánh theo `Round`; `countdown` → `buying`, thêm `round-over`; `MatchSettings` bỏ `killTarget`/`durationSec`, thêm `roundsToWin`/`livesPerRound`/`roundSec`; `Gear`, `Loadout`, `WeaponSlot`, `Armor`, `ShopItem`, `RoundResult`; lệnh `BuyItem`, `UseMedkit`; event `LoadoutChanged`; `Hit`, `Kill`, `PlayerVitals` thêm trường; `RejectReason` thêm `protected`; lỗi cửa hàng; sửa I17–I19, thêm I22–I28 (ADR 0007, 0008).
 - 2026-12-22 — v7: `ShotClaim.targetEmbedding` nhận dạng nén; `hitZone = null` nghĩa là đạn trượt; thêm I29 (ADR 0009).
 - 2026-12-22 — v8 (Phase 9): `Prediction`, `Mask`, lệnh `Nudge`; `Weapon.burst`; 13 `weaponId`; `MAX_HP` 200; I30–I31 (ADR 0010).
+- 2026-12-22 — v9 (Phase 10): `Mask` đổi giá trị, do người chơi chọn và server giữ (`PublicPlayer.mask`, `mask` tuỳ chọn trong `CreateRoom`, `JoinRoom`); I32 (ADR 0011).

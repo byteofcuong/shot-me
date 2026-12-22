@@ -81,10 +81,19 @@ export const MatchSettingsSchema = z.object({
   detectionMode: z.enum(["fusion", "apriltag"]),
 }) satisfies z.ZodType<MatchSettings>;
 
+/** What a player looks like for the match. No two players of a team wear the same one (ontology I32). */
+export const MASKS = ["cone", "plain", "slit", "lens"] as const;
+export const MaskSchema = z.enum(MASKS);
+export type Mask = z.infer<typeof MaskSchema>;
+
 // ---- client → server commands -------------------------------------------------------------------------
 
-export const CreateRoomSchema = z.object({ nickname: NicknameSchema });
-export const JoinRoomSchema = z.object({ roomCode: RoomCodeSchema, nickname: NicknameSchema });
+export const CreateRoomSchema = z.object({ nickname: NicknameSchema, mask: MaskSchema.optional() });
+export const JoinRoomSchema = z.object({
+  roomCode: RoomCodeSchema,
+  nickname: NicknameSchema,
+  mask: MaskSchema.optional(),
+});
 export const ResumeSessionSchema = z.object({ roomCode: RoomCodeSchema, playerToken: z.string().min(16).max(64) });
 export const SetTeamSchema = z.object({ teamId: TeamIdSchema });
 export const SetReadySchema = z.object({ ready: z.boolean() });
@@ -230,6 +239,7 @@ export interface PublicPlayer {
   playerId: string;
   nickname: string;
   teamId: z.infer<typeof TeamIdSchema>;
+  mask: Mask;
   status: PlayerStatus;
   ready: boolean;
   connected: boolean;

@@ -1,6 +1,8 @@
 import {
   MAX_PLAYERS_PER_ROOM,
+  MASKS,
   MAX_PLAYERS_PER_TEAM,
+  type Mask,
   type MatchSettings,
   type PublicPlayer,
   type TeamId,
@@ -18,14 +20,14 @@ import {
   IconSwap,
   IconWifiOff,
 } from "../ui/Icons.js";
-import { MASKS, maskOf, portrait, type Mask } from "../ui/masks.js";
+import { portrait } from "../ui/masks.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 import { SafetyGate } from "./SafetyGate.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
 
-/** One place in the line-up: cold and dark until its player is ready. */
+/** One place in the line-up; a faint shadow until someone takes it. */
 function PlayerSlot({ p, mask, team, me }: { p: PublicPlayer | undefined; mask: Mask; team: TeamId; me: string }) {
   const isMe = p?.playerId === me;
   const state = !p ? "is-empty" : !p.connected ? "is-off" : p.ready ? "is-ready" : "is-cold";
@@ -184,6 +186,7 @@ export function Lobby({
   const [safetyOpen, setSafetyOpen] = useState(false);
   const active = snap.players.filter((p) => p.status !== "left");
   const team = (id: TeamId) => active.filter((p) => p.teamId === id);
+  const free = (id: TeamId) => MASKS.filter((m) => !team(id).some((p) => p.mask === m));
   const readyCount = active.filter((p) => p.ready).length;
   const bothTeams = team("red").length > 0 && team("blue").length > 0;
   const canStart = bothTeams && active.every((p) => p.ready && p.connected);
@@ -252,7 +255,8 @@ export function Lobby({
             <ul className="slots">
               {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => {
                 const p = team(id)[i];
-                const mask = p ? maskOf(snap.players, p) : MASKS[i % MASKS.length]!;
+                // The empty places show the masks nobody wears yet.
+                const mask = p?.mask ?? free(id)[i - team(id).length]!;
                 return <PlayerSlot key={p?.playerId ?? `empty-${i}`} p={p} mask={mask} team={id} me={meId} />;
               })}
             </ul>

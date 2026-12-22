@@ -4,12 +4,12 @@
 .lab-overlay { pointer-events: none; }
 .lab .crosshair {
   position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
-  border: 2px solid var(--sun); border-radius: 50%; pointer-events: none;
+  border: 2px solid #fff; border-radius: 50%; pointer-events: none;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 .lab .crosshair::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
-  background: var(--sun); border-radius: 50%;
+  background: #fff; border-radius: 50%;
 }
 .lab-setup {
   position: absolute; inset: 0; overflow: auto; background: var(--bg); display: flex; flex-direction: column;
@@ -37,18 +37,18 @@
 }
 .lab-panel {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 44%; overflow: auto;
-  background: rgba(20, 24, 43, 0.95); border-top: 1px solid var(--line);
+  background: rgba(8, 8, 10, 0.92); border-top: 1px solid var(--line);
   padding: 0 12px max(12px, env(safe-area-inset-bottom));
   border-radius: 16px 16px 0 0; backdrop-filter: blur(8px);
 }
 .lab .tabs { position: sticky; top: 0; display: flex; gap: 4px; padding: 8px 0; background: inherit; }
 .lab .tabs button {
   flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg);
-  font: 600 15px var(--font-body);
+  font: 600 15px var(--font);
 }
-.lab .tabs button.active { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+.lab .tabs button.active { background: #fff; border-color: #fff; color: var(--ink); }
 .tab-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
-.tab-body h3 { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.tab-body h3 { margin: 8px 0 0; font-size: 14px; color: var(--dim); }
 .lab .row { display: flex; gap: 8px; align-items: center; }
 .lab .row input {
   flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
@@ -64,15 +64,15 @@
 .lab .chips { flex-wrap: wrap; }
 .lab .chip {
   min-height: 48px; min-width: 56px; padding: 0 12px; border-radius: 24px; border: 1px solid var(--line);
-  background: transparent; color: var(--fg); font: 500 14px var(--font-body);
+  background: transparent; color: var(--fg); font: 500 14px var(--font);
 }
-.lab .chip.on { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+.lab .chip.on { background: #fff; border-color: #fff; color: var(--ink); }
 .label-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .label-grid .btn { justify-content: center; text-align: center; }
 .ranking { font: 13px ui-monospace, monospace; }
 .rank-row { display: flex; gap: 10px; flex-wrap: wrap; padding: 2px 0; }
-.rank-id { color: var(--muted); width: 72px; }
-.lab .verdict { font: 700 16px var(--font-body); margin: 4px 0; }
+.rank-id { color: var(--dim); width: 72px; }
+.lab .verdict { font: 700 16px var(--font); margin: 4px 0; }
 .lab .verdict.hit { color: #6fe39a; }
 .lab .verdict.reject { color: #ffb35c; }
 .lab .small { font-size: 13px; }

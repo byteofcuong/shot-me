@@ -90,7 +90,7 @@ export class Viewmodel {
   private readonly camera = new THREE.PerspectiveCamera(48, 1, 0.01, 10);
   private readonly rig = new THREE.Group();
   private readonly guns = new Map<WeaponId, GunModel>();
-  private readonly heights = new Map<GunModel, number>();
+  private readonly heights = new Map<GunModel, { height: number; middle: number }>();
   private readonly flash: THREE.Mesh;
   private readonly flashLight = new THREE.PointLight(0xffb45a, 0, 3, 1.6);
   private readonly cases: THREE.Mesh[] = [];
@@ -292,7 +292,8 @@ export class Viewmodel {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private heightOf(g: GunModel): number {
+  /** Height of the gun without the hands, and how high its middle is. */
+  private uprightOf(g: GunModel): { height: number; middle: number } {
     const known = this.heights.get(g);
     if (known !== undefined) return known;
     const box = new THREE.Box3();
@@ -303,9 +304,9 @@ export class Viewmodel {
       for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === g.leftHand || p === g.rightHand) return;
       box.union(new THREE.Box3().setFromObject(o).applyMatrix4(inverse));
     });
-    const h = box.max.y - box.min.y;
-    this.heights.set(g, h);
-    return h;
+    const upright = { height: box.max.y - box.min.y, middle: (box.max.y + box.min.y) / 2 };
+    this.heights.set(g, upright);
+    return upright;
   }
 
   private poseShowcase(g: GunModel, now: number): void {
@@ -319,14 +320,15 @@ export class Viewmodel {
     // Fill about 86 % of the width with the gun side-on, in the upper third.
     const halfW = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    // Short guns are tall for their length: they may take up to 15 % of the height.
-    const dist = Math.max(g.length / (2 * halfW * 0.86), this.heightOf(g) / (2 * tan * 0.15));
+    // Short guns are tall for their length: they may take up to 11 % of the height.
+    const { height, middle } = this.uprightOf(g);
+    const dist = Math.max(g.length / (2 * halfW * 0.86), height / (2 * tan * 0.11));
     const halfH = tan * dist;
     const yaw = -Math.PI / 2 + 0.22 + Math.sin(t * 0.7) * 0.28 + (1 - enter) * 1.4;
     root.rotation.set(0.1 + Math.sin(t * 0.9) * 0.04, yaw, 0, "XYZ");
     // Turn around the middle of the gun, not around the trigger.
-    const mid = new THREE.Vector3(0, 0, g.length / 2 + g.muzzle.z).applyEuler(root.rotation);
-    root.position.set(-mid.x + (1 - enter) * 0.3, -mid.y + halfH * 0.62, -dist - mid.z);
+    const mid = new THREE.Vector3(0, middle, g.length / 2 + g.muzzle.z).applyEuler(root.rotation);
+    root.position.set(-mid.x + (1 - enter) * 0.3, -mid.y + halfH * 0.655, -dist - mid.z);
     for (const p of [g.slide, g.bolt, g.pump, g.mag, g.cylinder]) p?.position.copy(p.userData.home as THREE.Vector3);
   }
 

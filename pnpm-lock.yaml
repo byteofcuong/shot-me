@@ -23,6 +23,9 @@ importers:
       globals:
         specifier: ^17.15.0
         version: 17.15.0
+      meshoptimizer:
+        specifier: 1.1.1
+        version: 1.1.1
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -73,9 +76,6 @@ importers:
   apps/web:
     dependencies:
       '@fontsource/be-vietnam-pro':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/chakra-petch':
         specifier: ^5.3.1
         version: 5.3.1
       '@mediapipe/tasks-vision':
@@ -872,9 +872,6 @@ packages:
 
   '@fontsource/be-vietnam-pro@5.3.1':
     resolution: {integrity: sha512-IRgg84p2LEwImHh9JfPUdBPouFkanusHC5ADv9wabs3jhjwkOmCQuihK1SIksvgTcuP31fttcKV6ghbICE5uvw==}
-
-  '@fontsource/chakra-petch@5.3.1':
-    resolution: {integrity: sha512-iaiiswPq+z+jp4eNJBheTqhEnU3ykOHTqHBVYqk/g1qOJBfWAFdzTR7d1iFGmL38ZEFdNIPw7PbYkADYdwb7UA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3891,8 +3888,6 @@ snapshots:
       glob: 14.0.9
 
   '@fontsource/be-vietnam-pro@5.3.1': {}
-
-  '@fontsource/chakra-petch@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

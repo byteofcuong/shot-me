@@ -5,6 +5,7 @@ import type {
   ErrorCode,
   GeoPose,
   Loadout,
+  Mask,
   MatchSettings,
   RoomJoined,
   RoomSnapshot,
@@ -38,8 +39,8 @@ export interface Game {
   loadout: Loadout | null;
   /** serverTime − Date.now(), to show server deadlines on the local clock. */
   clockOffset: number;
-  createRoom(nickname: string): Promise<ActionError | null>;
-  joinRoom(roomCode: string, nickname: string): Promise<ActionError | null>;
+  createRoom(nickname: string, mask: Mask): Promise<ActionError | null>;
+  joinRoom(roomCode: string, nickname: string, mask: Mask): Promise<ActionError | null>;
   leaveRoom(): Promise<void>;
   setTeam(teamId: TeamId): Promise<ActionError | null>;
   setReady(ready: boolean): Promise<ActionError | null>;
@@ -164,7 +165,7 @@ export function useGame(): Game {
   );
 
   const enter = useCallback(
-    async (event: "CreateRoom" | "JoinRoom", payload: { nickname: string; roomCode?: string }) => {
+    async (event: "CreateRoom" | "JoinRoom", payload: { nickname: string; mask: Mask; roomCode?: string }) => {
       const res = await call<typeof event, RoomJoined>(event, payload as never);
       if (!res.ok) return res.error;
       remember({ roomCode: res.roomCode, playerId: res.playerId, playerToken: res.playerToken });
@@ -196,8 +197,8 @@ export function useGame(): Game {
       snapshot: session && snapshot?.roomCode === session.roomCode ? snapshot : null,
       loadout,
       clockOffset,
-      createRoom: (nickname) => enter("CreateRoom", { nickname }),
-      joinRoom: (roomCode, nickname) => enter("JoinRoom", { roomCode, nickname }),
+      createRoom: (nickname, mask) => enter("CreateRoom", { nickname, mask }),
+      joinRoom: (roomCode, nickname, mask) => enter("JoinRoom", { roomCode, nickname, mask }),
       leaveRoom: async () => {
         await call("LeaveRoom", {});
         remember(null);

@@ -18,7 +18,6 @@
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.1",
-    "@fontsource/chakra-petch": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@shot-me/shared": "workspace:*",
     "js-aruco2": "2.0.0",

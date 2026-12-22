@@ -12,7 +12,6 @@ const MAX_VEST = GEAR["vest-heavy"].vest!;
 
 interface Props {
   me: PublicPlayer;
-  players: readonly PublicPlayer[];
   maxHp: number;
   loadout: Loadout | null;
   arsenal: Arsenal;
@@ -89,7 +88,7 @@ export function Controls(p: Props) {
       <div className="ctl-strip">
         <div className="vitals">
           <div className="vitals-row">
-            <Face players={p.players} p={me} />
+            <Face p={me} />
             <span className="lives big" role="img" aria-label={t.lives(Math.max(0, lives))}>
               {Array.from({ length: Math.max(lives, 0) }, (_, i) => (
                 <i key={i} className="on" />

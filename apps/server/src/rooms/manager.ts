@@ -193,21 +193,21 @@ export class RoomManager {
       if (room) this.commit(seat.roomCode, rules.leaveRoom(room, seat.playerId, this.now()));
     };
 
-    on("CreateRoom", CreateRoomSchema, ({ nickname }): Ack<RoomJoined> => {
+    on("CreateRoom", CreateRoomSchema, ({ nickname, mask }): Ack<RoomJoined> => {
       vacate();
       const ids = { playerId: newPlayerId(), token: newToken() };
       const roomCode = newRoomCode((c) => this.rooms.has(c));
-      const room = rules.createRoom(roomCode, nickname, ids, this.now());
+      const room = rules.createRoom(roomCode, nickname, ids, this.now(), mask);
       sit(roomCode, ids.playerId);
       this.commit(roomCode, rules.done(room));
       return { ok: true, roomCode, playerId: ids.playerId, playerToken: ids.token };
     });
 
-    on("JoinRoom", JoinRoomSchema, ({ roomCode, nickname }): Ack<RoomJoined> => {
+    on("JoinRoom", JoinRoomSchema, ({ roomCode, nickname, mask }): Ack<RoomJoined> => {
       const ids = { playerId: newPlayerId(), token: newToken() };
       const join = (): rules.Result => {
         const room = this.rooms.get(roomCode);
-        return room ? rules.joinRoom(room, nickname, ids, this.now()) : rules.fail("room-not-found");
+        return room ? rules.joinRoom(room, nickname, ids, this.now(), mask) : rules.fail("room-not-found");
       };
       let result = join();
       if (result.ok) {

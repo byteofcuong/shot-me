@@ -10,6 +10,7 @@ import {
   DEFAULT_MATCH_SETTINGS,
   DEFAULT_SIDEARM,
   ECONOMY,
+  MASKS,
   MAX_HP,
   ROUND_OVER_SEC,
   SPAWN_PROTECT_MS,
@@ -21,6 +22,7 @@ import {
   type ErrorCode,
   type Hit,
   type Kill,
+  type Mask,
   type MatchSettings,
   type MatchState,
   type MatchStateChanged,
@@ -51,6 +53,9 @@ export interface PlayerRecord {
   token: string;
   nickname: string;
   teamId: TeamId;
+  mask: Mask;
+  /** The mask asked for on the way in; tried again after a change of team. */
+  wantedMask: Mask | null;
   status: PlayerStatus;
   ready: boolean;
   connected: boolean;
@@ -164,12 +169,28 @@ function uniqueNickname(room: Room, wanted: string): string {
   }
 }
 
-function newPlayer(room: Room | null, nickname: string, ids: Ids, teamId: TeamId, now: number): PlayerRecord {
+/** The mask asked for if no teammate wears it, else the first free one. */
+function freeMask(room: Room | null, teamId: TeamId, wanted: Mask | null): Mask {
+  const taken = new Set(room ? teamOf(room, teamId).map((p) => p.mask) : []);
+  if (wanted && !taken.has(wanted)) return wanted;
+  return MASKS.find((m) => !taken.has(m)) ?? MASKS[0];
+}
+
+function newPlayer(
+  room: Room | null,
+  nickname: string,
+  ids: Ids,
+  teamId: TeamId,
+  now: number,
+  wantedMask: Mask | null,
+): PlayerRecord {
   return {
     playerId: ids.playerId,
     token: ids.token,
     nickname: room ? uniqueNickname(room, nickname) : nickname,
     teamId,
+    mask: freeMask(room, teamId, wantedMask),
+    wantedMask,
     status: "joined",
     ready: false,
     connected: true,
@@ -224,13 +245,13 @@ function migrateHost(room: Room): void {
   if (next) room.hostId = next.playerId;
 }
 
-export function createRoom(roomCode: string, nickname: string, ids: Ids, now: number): Room {
+export function createRoom(roomCode: string, nickname: string, ids: Ids, now: number, mask: Mask | null = null): Room {
   return {
     roomCode,
     hostId: ids.playerId,
     state: "lobby",
     settings: { ...DEFAULT_MATCH_SETTINGS },
-    players: [newPlayer(null, nickname, ids, "red", now)],
+    players: [newPlayer(null, nickname, ids, "red", now, mask)],
     ...noRounds(),
     scanAssignments: [],
     embedderVersion: null,
@@ -248,13 +269,13 @@ const noRounds = () => ({
   winner: null,
 });
 
-export function joinRoom(room: Room, nickname: string, ids: Ids, now: number): Result {
+export function joinRoom(room: Room, nickname: string, ids: Ids, now: number, mask: Mask | null = null): Result {
   if (room.state !== "lobby") return fail("bad-state");
   if (active(room).length >= MAX_PLAYERS_PER_ROOM) return fail("room-full");
   const next = clone(room);
   const red = teamOf(next, "red").length;
   const blue = teamOf(next, "blue").length;
-  next.players.push(newPlayer(next, nickname, ids, blue < red ? "blue" : "red", now));
+  next.players.push(newPlayer(next, nickname, ids, blue < red ? "blue" : "red", now, mask));
   return done(next);
 }
 
@@ -313,6 +334,7 @@ export function setTeam(room: Room, playerId: string, teamId: TeamId): Result {
     if (next.state !== "lobby") return fail("bad-state");
     if (p.teamId === teamId) return done(next);
     if (teamOf(next, teamId).length >= MAX_PLAYERS_PER_TEAM) return fail("team-full");
+    p.mask = freeMask(next, teamId, p.wantedMask);
     p.teamId = teamId;
     p.ready = false;
     return done(next);
@@ -592,6 +614,7 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     playerId: p.playerId,
     nickname: p.nickname,
     teamId: p.teamId,
+    mask: p.mask,
     status: p.status,
     ready: p.ready,
     connected: p.connected,

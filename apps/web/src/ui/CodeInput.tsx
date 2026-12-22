@@ -2,8 +2,20 @@ import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@shot-me/shared";
 
 const allowed = new RegExp(`[^${ROOM_CODE_ALPHABET}]`, "g");
 
-/** One real input (keyboard, paste, autofill friendly) drawn as four HUD cells. */
-export function CodeInput({ value, onChange, label, onEnter }: { value: string; onChange: (v: string) => void; label: string; onEnter?: () => void }) {
+/** One real input (keyboard, paste, autofill friendly) drawn as four cells. */
+export function CodeInput({
+  value,
+  onChange,
+  label,
+  autoFocus,
+  onEnter,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  autoFocus?: boolean;
+  onEnter?: () => void;
+}) {
   const cells = Array.from({ length: ROOM_CODE_LENGTH }, (_, i) => value[i] ?? "");
   return (
     <div className="code-input">
@@ -14,6 +26,7 @@ export function CodeInput({ value, onChange, label, onEnter }: { value: string; 
       ))}
       <input
         aria-label={label}
+        autoFocus={autoFocus}
         value={value}
         inputMode="text"
         autoCapitalize="characters"

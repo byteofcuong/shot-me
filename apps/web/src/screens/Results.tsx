@@ -42,7 +42,7 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
     <main className={`results ${decided ? `tc-${winner}` : "is-draw"}`}>
       <header className="results-head">
         {decided && (
-          <Lineup players={snap.players} who={snap.players.filter((p) => p.teamId === winner).sort(byScore)} />
+          <Lineup who={snap.players.filter((p) => p.teamId === winner).sort(byScore)} />
         )}
         <h1 className="display">{mine === "win" ? t.youWin : mine === "lose" ? t.youLose : t.draw}</h1>
         {decided && <p>{t.wins(vi.lobby.teams[winner]!)}</p>}
@@ -72,7 +72,7 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
                   <tr key={p.playerId} className={p.playerId === meId ? "me" : ""}>
                     <th scope="row">
                       <div className="who">
-                        <Face players={snap.players} p={p} />
+                        <Face p={p} />
                         <div>
                           <span>{p.nickname}</span>
                           {p.playerId === mvp?.playerId && p.vitals.kills > 0 && (
