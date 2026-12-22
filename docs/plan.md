@@ -163,7 +163,7 @@ Theo phản hồi: trễ khi trúng đạn, nhân vật xấu, giao diện chưa
 
 - Dấu trúng hiện ngay lúc bóp cò; server vẫn quyết định máu.
 - 200 máu, chia lại sát thương, 13 khẩu súng.
-- Mỗi người đeo một mặt nạ giấy suốt trận. Trang chủ có ống ngắm nhiệt kéo được trên tranh.
+- Mỗi người đeo một mặt nạ thú suốt trận. Trang chủ có ống ngắm nhiệt kéo được trên tranh.
 - Sảnh thành đội hình, làm lại cửa hàng, HUD, màn bị hạ, kết quả hiệp và trận.
 - Còn lại: đo độ trễ và cảm giác từng khẩu súng trên điện thoại thật.
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 import { vi } from "../i18n/vi.js";
 
-/** Where the scope looks while nobody touches it, as fractions of the poster: tiger, falcon, buffalo, dragon. */
+/** Where the scope looks while nobody touches it, as fractions of the poster: falcon, dragon, buffalo, tiger. */
 const PATROL = [
-  [0.44, 0.58],
-  [0.71, 0.6],
-  [0.48, 0.42],
-  [0.17, 0.62],
+  [0.73, 0.53],
+  [0.24, 0.52],
+  [0.47, 0.36],
+  [0.49, 0.49],
 ] as const;
 const DWELL_MS = 2600;
 /** After a touch the scope stays where it was left for this long. */

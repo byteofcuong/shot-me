@@ -32,7 +32,7 @@ Người chơi cũng muốn 200 máu, sát thương hợp lý hơn, nhiều sún
 
 ### Nhân vật
 
-8. **Mỗi người đeo một mặt nạ giấy suốt trận** (`ui/masks.tsx`): hổ, trâu, ưng, rồng, theo thứ tự trong đội. Mặt nạ suy ra từ
+8. **Mỗi người đeo một mặt nạ thú suốt trận** (`ui/masks.tsx`): hổ, trâu, ưng, rồng, theo thứ tự trong đội. Mặt nạ suy ra từ
    `RoomSnapshot.players`, nên mọi máy khớp nhau mà không cần thêm dữ liệu. Mặt nạ mất màu khi người đó chưa sẵn sàng hoặc bị hạ.
 9. **Tranh dựng bằng Blender từ mã nguồn** (`tools/key-art`), không dùng asset của ai. Cách dựng lại ở `tools/key-art/README.md`.
 

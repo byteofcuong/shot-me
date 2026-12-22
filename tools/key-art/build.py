@@ -12,4 +12,5 @@ from figure import CAST, figure
 kind, guns, out = sys.argv[sys.argv.index("--") + 1 :][:3]
 stage.reset()
 figure(kind, guns, **CAST[kind])
-bpy.ops.wm.save_as_mainfile(filepath=str(pathlib.Path(out).resolve() / f"{kind}.blend"))
+bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=str(pathlib.Path(out).resolve() / f"{kind}.blend"), compress=True)
