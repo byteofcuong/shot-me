@@ -148,6 +148,15 @@ Thay luật và bảng súng của Phase 3 (ADR 0007, 0008):
 - Thiết kế lại toàn bộ màn hình.
 - Còn lại: chơi thử trên điện thoại thật theo `docs/field-test.md`, rồi chỉnh số liệu súng và tiền.
 
+## Phase 8 — Sửa sau lần chơi thử đầu tiên
+
+Theo phản hồi: lag, trượt vẫn trừ máu, bắn chậm, headshot nhầm, giao diện chưa đủ chất (ADR 0009):
+
+- Đạn chỉ trúng cơ thể; vùng đầu không phụ thuộc khuôn mặt; phát bắn xét theo lúc bóp cò.
+- AI chạy trong worker và tự khởi động lại; nhịp bắn có đồng hồ riêng.
+- Giao diện "camera nhiệt": bảng màu, tranh chính (`tools/key-art`), biểu tượng và slogan mới.
+- Còn lại: đo FPS, độ nóng và độ chính xác trên điện thoại thật.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:

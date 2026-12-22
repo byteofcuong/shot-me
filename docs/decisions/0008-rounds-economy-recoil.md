@@ -17,7 +17,7 @@ trên tay, giật, ngắm, nạp đạn.
 4. **Hết mạng thì mất đồ, còn mạng thì giữ.** Nhờ đó giữ mạng cũng có giá trị.
 5. **Độ giật và độ toả nằm ở client**, làm lệch hình dưới tâm ngắm đứng yên. Phát súng tính theo điểm tâm ngắm đang chỉ
    thật. Server không kiểm được độ giật (client sửa code thì bỏ được), nhưng vẫn chặn tốc độ bắn, đạn, súng sở hữu.
-6. **Chặn tốc độ bắn hai lớp** (I17) vì súng tự động 90 ms qua mạng di động hay tới dồn cục.
+6. **Chặn tốc độ bắn hai lớp** (I17) vì súng tự động 75 ms qua mạng di động hay tới dồn cục.
 7. **Súng 3D bằng three.js, tải lười** khi vào trận. Âm thanh tổng hợp bằng WebAudio, súng tự dựng: không có asset ngoài.
 
 ## Hệ quả

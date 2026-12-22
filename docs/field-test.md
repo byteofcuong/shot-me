@@ -70,11 +70,15 @@ lab tự phát hiện model và thêm dòng `osnet` vào bảng xếp hạng.
 Cần 2 người, 2 điện thoại, 15 phút ở bãi trống. Thêm `?debug=1` vào địa chỉ để xem FPS và lý do trượt.
 
 1. **Quét.** Xoay một vòng, rồi giơ điện thoại lên như đang ngắm khi máy báo.
-2. **Thấy người.** Ở mỗi tình huống, ngắm 10 giây và ghi lại mũi tên vàng trên đầu có biến mất không:
+2. **Thấy người.** Ở mỗi tình huống, ngắm 10 giây và ghi lại mũi tên trên đầu có biến mất không:
    - 2 m, chỉ thấy nửa người, điện thoại che mặt.
    - 5 m, 10 m, 15 m, điện thoại che mặt.
    - Quay lưng; đang chạy; trong bóng râm.
-3. **Trúng đạn.** Mỗi khoảng cách bắn 10 phát vào thân, đếm số phát được tính. Trượt thì ghi lý do hiện trên màn hình.
+3. **Trúng đạn.** Người đứng dang tay, khoảng cách 3 m rồi 8 m. Mỗi chỗ bắn 10 phát, ghi số phát được tính:
+   - Giữa thân; đầu (có và không có điện thoại che mặt): đầu phải ra headshot, thân thì không.
+   - Khoảng trống cạnh cổ, dưới nách, giữa hai chân: phải là 0.
+   - Trượt vô lý thì ghi lý do hiện trên màn hình.
+   - Giữ cò súng `smg` hết băng: đếm thời gian, so với số đạn × 75 ms.
 4. **Cảm giác súng.** Giật có quá tay không, ngắm có đỡ hẳn không, súng có che mất mục tiêu không.
 5. **Nhịp trận.** Tiền có đủ mua súng ở hiệp 2 không, 30 giây mua đồ có thừa không.
 6. **Máy.** Sau 10 phút: có nóng không, FPS còn bao nhiêu.

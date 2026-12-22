@@ -2,6 +2,7 @@
 
 - Trạng thái: **Accepted** (2026-12-22)
 - Liên quan: ADR 0001 (fusion 3 lớp), ADR 0003 (so khớp ở server)
+- Điểm 4 (vùng trúng) được thay bằng ADR 0009
 
 ## Bối cảnh
 
