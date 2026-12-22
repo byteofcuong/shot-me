@@ -4,7 +4,7 @@ import math
 import bpy
 from mathutils import Vector
 
-RED, BLUE = "#ff2a12", "#1f6bff"
+PAGE = {"red": "#ff2408", "blue": "#0f5cff"}  # --red and --blue in styles.css
 
 
 def reset():
@@ -47,8 +47,9 @@ def apply(ob, kind, **settings):
     bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def studio(w=960, h=1200, size=1.45, samples=64):
-    """Three soft boxes, a clear background and a flat camera `size` metres tall or wide. Returns the camera."""
+def studio(team, w, h, samples=64):
+    """A player on a page flooded with the team's colour: one hard light from above, white edges, and the page itself
+    shining on everything. Clear background. Returns the camera."""
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     p = bpy.context.preferences.addons["cycles"].preferences
@@ -70,25 +71,31 @@ def studio(w=960, h=1200, size=1.45, samples=64):
     s.world = bpy.data.worlds.new("w")
     s.world.use_nodes = True
     bg = s.world.node_tree.nodes["Background"]
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.8, 0.85, 1, 1), 0.16
-    for loc, power, side in (((-2.4, -2.6, 3.4), 150, 2.2), ((2.8, 1.3, 2.2), 230, 1.2), ((-2.8, 1.6, 1.6), 150, 1.2)):
+    bg.inputs[0].default_value, bg.inputs[1].default_value = rgb(PAGE[team]), 0.22
+    for loc, power, side, colour in (
+        ((-2.2, -0.9, 3.8), 150, 0.4, "#ffffff"),
+        ((2.6, 1.6, 2.4), 420, 0.8, "#ffffff"),
+        ((-2.4, 2.2, 2.6), 110, 0.8, PAGE[team]),
+    ):
         d = bpy.data.lights.new("box", "AREA")
-        d.energy, d.size = power, side
+        d.energy, d.size, d.color = power, side, rgb(colour)[:3]
         o = bpy.data.objects.new("box", d)
         s.collection.objects.link(o)
         o.location = loc
-        look_at(o, (0, 0, 1.1))
+        look_at(o, (0, 0, 1.45))
     d = bpy.data.cameras.new("cam")
-    d.type, d.ortho_scale = "ORTHO", size
+    d.sensor_fit, d.clip_start = "VERTICAL", 0.02
     cam = bpy.data.objects.new("cam", d)
     s.collection.objects.link(cam)
     s.camera = cam
     return cam
 
 
-def shoot(cam, at, target, path):
-    cam.location = at
-    look_at(cam, target)
+def shoot(cam, path, at=None, target=None, fov=None):
+    if at:
+        cam.location = at
+        look_at(cam, target)
+        cam.data.angle_y = math.radians(fov)
     bpy.context.scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
 

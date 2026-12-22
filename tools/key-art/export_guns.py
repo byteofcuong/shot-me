@@ -15,7 +15,7 @@ JS = """async (ids) => {
   const { GLTFExporter } = await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js');
   const res = {};
   for (const id of ids) {
-    const m = gunMaterials(id, 0x222222);
+    const m = gunMaterials();
     for (const [k, v] of Object.entries(m)) { v.name = k; v.roughnessMap = null; }
     const g = buildGun(id, m);
     const buf = await new GLTFExporter().parseAsync(g.root, { binary: true });

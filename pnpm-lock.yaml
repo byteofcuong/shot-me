@@ -23,9 +23,6 @@ importers:
       globals:
         specifier: ^17.15.0
         version: 17.15.0
-      meshoptimizer:
-        specifier: 1.1.1
-        version: 1.1.1
       prettier:
         specifier: ^3.10.3
         version: 3.10.3

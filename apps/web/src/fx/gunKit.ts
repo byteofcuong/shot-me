@@ -1,4 +1,3 @@
-import type { WeaponId } from "@shot-me/shared";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -45,21 +44,6 @@ export interface GunMaterials {
   brass: THREE.Material;
 }
 
-const ACCENT: Record<WeaponId, number> = {
-  pistol: 0x5e6675,
-  "machine-pistol": 0xc22a16,
-  magnum: 0x7a3b22,
-  smg: 0xf2b515,
-  pdw: 0x3f9a3a,
-  shotgun: 0xb3541e,
-  "auto-shotgun": 0xe8e2d2,
-  "burst-rifle": 0xd99a2b,
-  rifle: 0xd8d2c0,
-  "heavy-rifle": 0xe06a14,
-  lmg: 0x6d4a2c,
-  marksman: 0x4f7f9c,
-  sniper: 0x5c6b46,
-};
 
 /** Fine grain, so large flat faces do not look like plastic toys. */
 function grain(): THREE.Texture {
@@ -90,18 +74,19 @@ function grain(): THREE.Texture {
 
 let grainMap: THREE.Texture | null = null;
 
-export function gunMaterials(weaponId: WeaponId, team: number): GunMaterials {
+/** Every gun is black, like the suits: shape tells them apart, colour belongs to the teams. */
+export function gunMaterials(): GunMaterials {
   grainMap ??= grain();
   const std = (color: number, metalness: number, roughness: number) =>
     new THREE.MeshStandardMaterial({ color, metalness, roughness, roughnessMap: grainMap });
   return {
-    metal: std(0x3a404c, 0.85, 0.55),
-    steel: std(0xaab3c2, 1, 0.38),
-    polymer: std(0x20242d, 0.15, 0.85),
-    accent: std(ACCENT[weaponId], weaponId === "pistol" ? 0.6 : 0.12, 0.7),
-    grip: std(weaponId === "magnum" ? 0x5b2c17 : 0x17191f, 0.05, 0.95),
-    glove: std(0x2b2e37, 0, 1),
-    sleeve: std(team, 0, 0.95),
+    metal: std(0x1d1e22, 0.7, 0.5),
+    steel: std(0x4a4c52, 0.9, 0.36),
+    polymer: std(0x111215, 0.1, 0.8),
+    accent: std(0x2c2d32, 0.2, 0.62),
+    grip: std(0x0d0e10, 0.05, 0.92),
+    glove: std(0x101114, 0, 0.95),
+    sleeve: std(0x0b0b0d, 0, 0.95),
     glass: new THREE.MeshPhysicalMaterial({
       color: 0x9fd4ff,
       transparent: true,
@@ -109,7 +94,7 @@ export function gunMaterials(weaponId: WeaponId, team: number): GunMaterials {
       roughness: 0.05,
       metalness: 0,
     }),
-    white: std(0xe9e6dc, 0, 0.8),
+    white: std(0x8a8c92, 0, 0.8),
     brass: std(0xe0a83a, 1, 0.35),
     dot: new THREE.MeshBasicMaterial({ color: 0xff2d1a, toneMapped: false }),
   };

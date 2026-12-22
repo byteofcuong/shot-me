@@ -1,5 +1,4 @@
 import {
-  MAX_PLAYERS_PER_ROOM,
   MASKS,
   MAX_PLAYERS_PER_TEAM,
   type Mask,
@@ -7,12 +6,11 @@ import {
   type PublicPlayer,
   type TeamId,
 } from "@shot-me/shared";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { loadSafetyAck, safetyFresh, saveSafetyAck } from "../game/safety.js";
 import { vi } from "../i18n/vi.js";
 import type { ActionError, Game } from "../net/useGame.js";
 import {
-  IconCheck,
   IconCrown,
   IconExit,
   IconShare,
@@ -21,33 +19,33 @@ import {
   IconWifiOff,
 } from "../ui/Icons.js";
 import { portrait } from "../ui/masks.js";
+import { Roll, Swap } from "../ui/Roll.js";
 import { ConnectionPill } from "./ConnectionPill.js";
 import { SafetyGate } from "./SafetyGate.js";
 
 const t = vi.lobby;
 const TEAMS: TeamId[] = ["red", "blue"];
 
-/** One place in the line-up; a faint shadow until someone takes it. */
-function PlayerSlot({ p, mask, team, me }: { p: PublicPlayer | undefined; mask: Mask; team: TeamId; me: string }) {
+/** One place in the line-up: a shadow until its player is ready, fainter still while nobody has taken it. */
+function PlayerSlot({ p, i, mask, team, me }: { p: PublicPlayer | undefined; i: number; mask: Mask; team: TeamId; me: string }) {
   const isMe = p?.playerId === me;
-  const state = !p ? "is-empty" : !p.connected ? "is-off" : p.ready ? "is-ready" : "is-cold";
+  const lit = p?.connected && p.ready;
+  const state = !p ? "is-empty" : lit ? "is-ready" : "is-cold";
+  const word = !p ? t.waitingSlot : !p.connected ? t.offline : p.ready ? t.ready : t.notReady;
   return (
-    <li className={`slot ${state} ${isMe ? "is-me" : ""}`}>
-      <img src={portrait(mask, team)} alt="" />
-      <span className="slot-name">
-        {p?.isHost && (
-          <span className="crown" title={t.host}>
-            <IconCrown size={14} />
-          </span>
-        )}
-        <span>{p?.nickname ?? t.waitingSlot}</span>
+    <li className={`slot ${state} ${isMe ? "is-me" : ""}`} style={{ "--i": i } as CSSProperties}>
+      <span className="slot-who">
+        <img className="slot-dark" src={portrait(mask, team)} alt="" />
+        {p && <img className="slot-lit" src={portrait(mask, team)} alt="" />}
       </span>
       {p && (
-        <small>
-          {!p.connected ? <IconWifiOff size={14} /> : p.ready && <IconCheck size={14} />}
-          {!p.connected ? t.offline : p.ready ? t.ready : isMe ? t.you : t.notReady}
-        </small>
+        <span className={`slot-name ${p.nickname.length > 9 ? "is-longer" : p.nickname.length > 7 ? "is-long" : ""}`}>
+          {p.isHost && <IconCrown size={13} />}
+          {!p.connected && <IconWifiOff size={13} />}
+          <span>{p.nickname}</span>
+        </span>
       )}
+      <span className="sr">{word}</span>
     </li>
   );
 }
@@ -82,7 +80,7 @@ function Stepper({
           −
         </button>
         <output className="display">
-          {value}
+          <Roll value={value} />
           <small>{unit}</small>
         </output>
         <button
@@ -100,10 +98,12 @@ function Stepper({
 
 function SettingsSheet({
   settings,
+  editable,
   onChange,
   onClose,
 }: {
   settings: MatchSettings;
+  editable: boolean;
   onChange: (p: Partial<MatchSettings>) => void;
   onClose: () => void;
 }) {
@@ -111,6 +111,8 @@ function SettingsSheet({
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t.settings}>
         <h2 className="display sheet-title">{t.settings}</h2>
+        {!editable && <p className="note">{t.hostOnly}</p>}
+        <fieldset disabled={!editable}>
         <Stepper
           label={t.roundsToWin}
           value={settings.roundsToWin}
@@ -160,9 +162,18 @@ function SettingsSheet({
               </button>
             ))}
           </div>
-          {settings.detectionMode === "apriltag" && <p className="note">{vi.tags.printHint}</p>}
+          {settings.detectionMode === "apriltag" && (
+            <p className="note">
+              {vi.tags.printHint}{" "}
+              {/* New tab: leaving this page would drop the lobby connection. */}
+              <a className="link" href="#/print" target="_blank" rel="noopener">
+                {vi.tags.printLink}
+              </a>
+            </p>
+          )}
         </div>
-        <button className="btn primary" onClick={onClose}>
+        </fieldset>
+        <button className="btn primary big" onClick={onClose}>
           {t.done}
         </button>
       </div>
@@ -191,7 +202,6 @@ export function Lobby({
   const bothTeams = team("red").length > 0 && team("blue").length > 0;
   const canStart = bothTeams && active.every((p) => p.ready && p.connected);
   const isHost = me?.isHost ?? false;
-  const other: TeamId = me?.teamId === "red" ? "blue" : "red";
 
   const act = async (p: Promise<ActionError | null>) => {
     const err = await p;
@@ -213,116 +223,85 @@ export function Lobby({
     onInfo(t.copied);
   };
 
-  const hint = !bothTeams
-    ? t.needBothTeams
-    : !canStart
-      ? t.waitReady(readyCount, active.length)
-      : isHost
-        ? ""
-        : t.waitHost;
+  const ready = () =>
+    safetyFresh(loadSafetyAck(), Date.now()) ? void act(game.setReady(true)) : setSafetyOpen(true);
+  const starting = isHost && canStart;
+  const label = !me?.ready
+    ? t.readyUp
+    : starting
+      ? t.start
+      : !bothTeams
+        ? t.needBothTeams
+        : !canStart
+          ? t.waitReady(readyCount, active.length)
+          : t.waitHost;
 
   return (
     <main className="lobby">
-      <header className="lobby-head">
-        <button
-          className="icon-btn"
-          aria-label={t.leave}
-          onClick={() => confirm(t.confirmLeave) && void game.leaveRoom()}
-        >
-          <IconExit />
-        </button>
-        <h1 className="room-code display" aria-label={`${t.room} ${snap.roomCode}`}>
-          {snap.roomCode}
-        </h1>
-        <button className="icon-btn accent" aria-label={t.share} onClick={share}>
-          <IconShare />
-        </button>
-      </header>
-      <div className="lobby-status">
-        <ConnectionPill connection={game.connection} />
-        <span className="label">{t.players(active.length, MAX_PLAYERS_PER_ROOM)}</span>
-      </div>
-
-      <section className="versus">
-        {TEAMS.map((id) => (
-          <div key={id} className={`team team-${id} tc-${id}`}>
-            <header className="team-head">
-              <h2 className="display">{t.teams[id]}</h2>
-              <span className="display">
-                {team(id).length}/{MAX_PLAYERS_PER_TEAM}
-              </span>
-            </header>
-            <ul className="slots">
-              {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => {
-                const p = team(id)[i];
-                // The empty places show the masks nobody wears yet.
-                const mask = p?.mask ?? free(id)[i - team(id).length]!;
-                return <PlayerSlot key={p?.playerId ?? `empty-${i}`} p={p} mask={mask} team={id} me={meId} />;
-              })}
-            </ul>
-          </div>
-        ))}
-      </section>
-
-      <section className="rules">
-        <div>
-          <p>
-            {t.rules(snap.settings.roundsToWin, snap.settings.livesPerRound, Math.round(snap.settings.roundSec / 60))}
-          </p>
-          <p>
-            {t.mode}: {t.modes[snap.settings.detectionMode]}
-            {snap.settings.detectionMode === "apriltag" && (
-              // New tab: leaving this page would drop the lobby connection.
-              <>
-                {" "}
-                <a className="link" href="#/print" target="_blank" rel="noopener">
-                  {vi.tags.printLink}
-                </a>
-              </>
+      {TEAMS.map((id) => (
+        <section key={id} className={`half half-${id}`} aria-label={t.teams[id]}>
+          <div className="half-top">
+            {id === "red" && (
+              <button
+                className="bare-btn"
+                aria-label={t.leave}
+                onClick={() => confirm(t.confirmLeave) && void game.leaveRoom()}
+              >
+                <IconExit size={24} />
+              </button>
             )}
-          </p>
-        </div>
-        {isHost && (
-          <button className="btn small" onClick={() => setSheet(true)}>
-            <IconSliders /> {t.edit}
+            {id === "red" && game.connection !== "online" && <ConnectionPill connection={game.connection} />}
+            {me && me.teamId !== id && team(id).length < MAX_PLAYERS_PER_TEAM && (
+              <button className="bare-btn half-switch" onClick={() => void act(game.setTeam(id))}>
+                <IconSwap size={18} /> {t.switchTeam}
+              </button>
+            )}
+          </div>
+          <ul className="slots">
+            {Array.from({ length: MAX_PLAYERS_PER_TEAM }, (_, i) => {
+              const p = team(id)[i];
+              // The empty places show the masks nobody wears yet.
+              const mask = p?.mask ?? free(id)[i - team(id).length]!;
+              return <PlayerSlot key={p?.playerId ?? `empty-${i}`} p={p} i={i} mask={mask} team={id} me={meId} />;
+            })}
+          </ul>
+        </section>
+      ))}
+
+      <section className="band-code">
+        <h1
+          className="room-code display"
+          aria-label={`${t.room} ${snap.roomCode}`}
+          // Letters differ a lot in width: M and W are nearly 1em, the others about 0.7.
+          style={{ "--wide": [...snap.roomCode].reduce((w, c) => w + ("MW".includes(c) ? 0.96 : 0.72), 0) } as CSSProperties}
+        >
+          {[...snap.roomCode].map((c, i) => (
+            <span key={i}>
+              <i style={{ "--i": i } as CSSProperties}>{c}</i>
+            </span>
+          ))}
+        </h1>
+        <div className="band-side">
+          <button className="bare-btn" onClick={() => void share()}>
+            {t.share} <IconShare size={20} />
           </button>
-        )}
+          <button className="bare-btn band-rules" onClick={() => setSheet(true)}>
+            {t.rulesShort(snap.settings.roundsToWin, snap.settings.livesPerRound)} <IconSliders size={18} />
+          </button>
+        </div>
       </section>
 
-      <footer className="action-bar">
-        {hint && <p className="hint">{hint}</p>}
-        <div className="action-row">
-          <button
-            className="btn"
-            disabled={!me}
-            onClick={() => act(game.setTeam(other))}
-          >
-            <IconSwap /> {t.switchTeam}
-          </button>
-          {me?.ready ? (
-            <button className="btn grow" onClick={() => act(game.setReady(false))}>
-              {t.unready}
-            </button>
-          ) : (
-            <button
-              className="btn go grow"
-              onClick={() =>
-                safetyFresh(loadSafetyAck(), Date.now()) ? act(game.setReady(true)) : setSafetyOpen(true)
-              }
-            >
-              {t.readyUp}
-            </button>
-          )}
-        </div>
-        {isHost && (
-          <button
-            className="btn primary big"
-            disabled={!canStart}
-            onClick={() => act(game.startMatch())}
-          >
-            {t.start}
-          </button>
-        )}
+      <footer className={`lobby-bar ${me?.ready ? "is-ready" : ""} ${me?.ready && !starting ? "is-waiting" : ""}`}>
+        <button className="bar-undo" inert={!me?.ready} onClick={() => void act(game.setReady(false))}>
+          {t.unready}
+        </button>
+        <button
+          className="bar-main"
+          disabled={!me || (me.ready && !starting)}
+          onClick={() => (starting && me?.ready ? void act(game.startMatch()) : ready())}
+        >
+          <Swap text={label} />
+        </button>
       </footer>
 
       {safetyOpen && (
@@ -338,6 +317,7 @@ export function Lobby({
       {sheet && (
         <SettingsSheet
           settings={snap.settings}
+          editable={isHost}
           onChange={(p) => act(game.updateSettings(p))}
           onClose={() => setSheet(false)}
         />

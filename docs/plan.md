@@ -176,6 +176,15 @@ Theo phản hồi: hình cũ "rối chứ không ngầu" (ADR 0011):
 - Mọi màn hình dùng xám, đen, trắng và hai màu đội; khối phẳng, chữ thật đậm.
 - Còn lại: xem trên điện thoại thật, nhất là tốc độ xoay ở trang chủ và độ rõ của HUD ngoài nắng.
 
+## Phase 11 — Ngập màu, chuyển cảnh liền mạch
+
+Theo phản hồi: bản Phase 10 "đơn điệu, không có nhiều ấn tượng" (ADR 0012):
+
+- Màu đội tràn màn hình; vòng nòng súng trắng là chữ O, nút bắn và đường đi giữa các màn.
+- Cửa hàng là một kệ súng; màn trận chỉ còn dải máu, chân dung và nút bắn; màn bị hạ giữ hình camera.
+- Chuyển động chỉ dùng `transform` và `opacity`; việc nặng làm lúc không ai nhìn.
+- Còn lại: đo trên điện thoại thật, nhất là iPhone.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:

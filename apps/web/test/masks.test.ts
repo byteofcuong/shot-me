@@ -1,18 +1,26 @@
 import { existsSync } from "node:fs";
-import { MASKS, type Mask } from "@shot-me/shared";
+import { MASKS, WEAPON_IDS, type Mask } from "@shot-me/shared";
 import { describe, expect, it } from "vitest";
 import { vi } from "../src/i18n/vi.js";
-import { facePicture, portrait } from "../src/ui/masks.js";
+import { weaponPicture } from "../src/ui/format.js";
+import { bust, facePicture, homeLayer, portrait, towering } from "../src/ui/masks.js";
 
-const exists = (path: string) => existsSync(new URL(path, import.meta.url));
+const served = (path: string) => existsSync(new URL(`../public${path}`, import.meta.url));
 
-describe("masks", () => {
-  it.each(MASKS)("%s has a name, a model, and pictures in both team colours", (mask: Mask) => {
+describe("pictures", () => {
+  it.each(MASKS)("%s has a name, a head for the home screen, and pictures in both team colours", (mask: Mask) => {
     expect(vi.masks[mask]).toBeTruthy();
-    expect(exists(`../src/assets/players/${mask}.glb`)).toBe(true);
-    for (const team of ["red", "blue"] as const) {
-      expect(exists(`../public${portrait(mask, team)}`)).toBe(true);
-      expect(exists(`../public${facePicture(mask, team)}`)).toBe(true);
-    }
+    expect(served(homeLayer(mask))).toBe(true);
+    for (const team of ["red", "blue"] as const)
+      for (const picture of [portrait, bust, towering, facePicture]) expect(served(picture(mask, team))).toBe(true);
+  });
+
+  it("the home screen has its body and gun", () => {
+    expect(served(homeLayer("body"))).toBe(true);
+    expect(served(homeLayer("gun"))).toBe(true);
+  });
+
+  it.each(WEAPON_IDS)("%s has a picture", (id) => {
+    expect(served(weaponPicture(id))).toBe(true);
   });
 });

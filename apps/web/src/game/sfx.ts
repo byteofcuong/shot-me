@@ -45,6 +45,11 @@ function audio(): AudioContext | null {
 }
 
 /** Call inside a tap handler: creates or resumes the AudioContext (iOS starts it suspended). */
+/** Builds the sound system ahead of the first tap, which would otherwise wait for it (about 0.2 s). */
+export function warmAudio(): void {
+  audio();
+}
+
 export function unlockAudio(): void {
   const c = audio();
   if (c && c.state !== "running") void c.resume().catch(() => {});

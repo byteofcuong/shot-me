@@ -97,38 +97,39 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
 
       {subject && (
         <section className={`mission tc-${subject.teamId}`} aria-label={t.mission}>
-          <img className="mission-who" src={portrait(subject.mask, subject.teamId)} alt="" />
-          <span className="mission-verb">
-            {subject.status === "profiled" ? (
-              <>
-                <IconCheck size={20} /> {t.missionDone}
-                {tagMode && subject.tagId !== null && ` #${subject.tagId}`}
-              </>
-            ) : (
-              t.scanVerb
-            )}
-          </span>
-          <h2 className="display">{subject.nickname}</h2>
-          {subject.status === "profiled" ? (
-            <>
-              <p>{t.helpOthers}</p>
-              <button className="btn small" onClick={() => void open(subject)}>
-                <IconScan size={18} /> {t.rescan}
-              </button>
-            </>
-          ) : (
-            <>
-              <p>{(tagMode ? tt.missionHint : t.missionHint)(subject.nickname)}</p>
-              <button className="btn primary big mission-go" onClick={() => void open(subject)} disabled={blocked}>
-                <IconScan size={24} /> {tagMode ? tt.openCamera : t.openCamera}
-              </button>
-              {!tagMode && ai !== "ready" && (
-                <p className={`ai-chip ai-${ai}`}>
-                  <span className="dot" />
-                  {ai === "loading" ? t.aiLoading : t.aiFailed}
-                </p>
+          <img key={subject.playerId} className="mission-who" src={portrait(subject.mask, subject.teamId)} alt="" />
+          <div className="mission-words">
+            <span className="mission-verb">
+              {subject.status === "profiled" ? (
+                <>
+                  <IconCheck size={20} /> {t.missionDone}
+                  {tagMode && subject.tagId !== null && ` #${subject.tagId}`}
+                </>
+              ) : (
+                t.scanVerb
               )}
-            </>
+            </span>
+            <h2 className="display">{subject.nickname}</h2>
+          </div>
+          <div className="mission-how">
+            <p>
+              {subject.status === "profiled" ? t.helpOthers : (tagMode ? tt.missionHint : t.missionHint)(subject.nickname)}
+            </p>
+            {!tagMode && ai !== "ready" && (
+              <p className={`ai-chip ai-${ai}`}>
+                <span className="dot" />
+                {ai === "loading" ? t.aiLoading : t.aiFailed}
+              </p>
+            )}
+          </div>
+          {subject.status === "profiled" ? (
+            <button className="btn mission-again" onClick={() => void open(subject)}>
+              <IconScan size={20} /> {t.rescan}
+            </button>
+          ) : (
+            <button className="btn primary big mission-go" onClick={() => void open(subject)} disabled={blocked}>
+              {tagMode ? tt.openCamera : t.openCamera}
+            </button>
           )}
         </section>
       )}

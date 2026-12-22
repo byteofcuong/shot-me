@@ -1,6 +1,6 @@
 # ADR 0011 — Giao diện đơn giản, nhân vật mới, người chơi tự chọn mũ
 
-- Trạng thái: **Accepted** (2026-12-22)
+- Trạng thái: **Accepted** (2026-12-22); điểm 1, 3 và 6 đã được ADR 0012 thay
 - Thay: ADR 0010 điểm 8 và 9 (mặt nạ thú, suy ra từ thứ tự trong đội)
 
 ## Bối cảnh

@@ -41,15 +41,18 @@ export function Results({ game, onError }: { game: Game; onError: (message: stri
   return (
     <main className={`results ${decided ? `tc-${winner}` : "is-draw"}`}>
       <header className="results-head">
-        {decided && (
-          <Lineup who={snap.players.filter((p) => p.teamId === winner).sort(byScore)} />
-        )}
-        <h1 className="display">{mine === "win" ? t.youWin : mine === "lose" ? t.youLose : t.draw}</h1>
+        <h1 className="display">
+          <span>{mine === "win" ? t.youWin : mine === "lose" ? t.youLose : t.draw}</span>
+        </h1>
         {decided && <p>{t.wins(vi.lobby.teams[winner]!)}</p>}
         <div className="results-score display" aria-label={`${snap.scores.red} – ${snap.scores.blue}`}>
-          <span className="tc-red">{snap.scores.red}</span>
-          <span className="tc-blue">{snap.scores.blue}</span>
+          {TEAMS.map((team) => (
+            <b key={team} className={team === winner ? "won" : ""}>
+              {snap.scores[team]}
+            </b>
+          ))}
         </div>
+        {decided && <Lineup who={snap.players.filter((p) => p.teamId === winner).sort(byScore)} />}
       </header>
 
       <section className="results-tables">

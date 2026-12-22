@@ -48,8 +48,8 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#b4b8c0",
-        theme_color: "#b4b8c0",
+        background_color: "#ff2408",
+        theme_color: "#ff2408",
         categories: ["games"],
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -67,16 +67,6 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/socket\.io/, /^\/health/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
-          {
-            // The players' 3D models (home screen), one per mask: hashed names, fetched when first picked.
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith(".glb"),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "shotme-players",
-              expiration: { maxEntries: 8, purgeOnQuotaError: true },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
           {
             // AI models and the MediaPipe wasm: big, unhashed, needed every match. Cache-first once fetched.
             urlPattern: ({ url, sameOrigin }) =>

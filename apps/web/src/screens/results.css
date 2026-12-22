@@ -4,44 +4,57 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
+}
+.results-head {
+  position: relative;
+  padding: calc(var(--safe-top) + 14px) 0 0;
+  overflow: hidden;
+  background: var(--tc, var(--ink));
+}
+.results-tables,
+.results-actions {
+  width: 100%;
   max-width: 620px;
   margin: 0 auto;
 }
-.results-head {
-  padding: calc(var(--safe-top) + 20px) 0 0;
+.results-head h1 {
+  padding: 0 14px;
+  font-size: min(17vw, 104px);
+  line-height: 1.2;
+  white-space: nowrap;
+  letter-spacing: -0.07em;
   overflow: hidden;
 }
-.results-head h1 {
-  padding: 0 var(--pad);
-  margin-top: 12px;
-  font-size: min(14.5vw, 92px);
-  white-space: nowrap;
-  letter-spacing: -0.06em;
+.results-head h1 span {
+  display: block;
+  animation: rise 0.7s var(--out) 0.3s both;
 }
 .results-head p {
-  padding: 8px var(--pad) 16px;
+  padding: 0 18px;
   font-size: 18px;
   font-weight: 700;
 }
-/* The winners, on the edge of the score. */
-.results-head .lineup {
-  margin-top: 8px;
-}
-.results.is-draw .results-head h1 {
-  padding-bottom: 28px;
-}
 .results-score {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  color: #fff;
-  font-size: 52px;
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 18px 0;
+  font-size: min(40vw, 220px);
+  line-height: 1;
+  letter-spacing: -0.08em;
 }
-.results-score span {
-  padding: 10px 0 14px;
-  background: var(--tc);
+.results-score b {
+  color: var(--ink);
+  animation: go-in 0.7s var(--back) 0.4s both;
+}
+.results-score b.won,
+.is-draw .results-score b {
+  color: #fff;
+}
+/* The winners stand in front of the score. */
+.results-head .lineup {
+  height: min(66vw, 340px);
+  margin-top: -20vw;
+  align-items: flex-start;
 }
 .results-tables {
   flex: 1;
@@ -70,9 +83,10 @@
   text-align: right;
 }
 .results thead th:first-child {
+  color: var(--tc);
   font-weight: 900;
-  font-size: 24px;
-  line-height: 1;
+  font-size: 30px;
+  line-height: 1.1;
   letter-spacing: -0.045em;
   text-align: left;
 }
@@ -90,6 +104,7 @@
 }
 .results .me {
   background: #fff;
+  color: var(--ink);
 }
 .who {
   display: flex;
@@ -98,9 +113,6 @@
 }
 .who > div {
   min-width: 0;
-}
-.who .face {
-  background: none;
 }
 .who > div > span {
   display: block;

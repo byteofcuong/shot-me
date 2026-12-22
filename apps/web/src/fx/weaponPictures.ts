@@ -13,7 +13,7 @@ function shoot(id: WeaponId, w: number, h: number, yaw: number, pitch: number, r
   renderer.setSize(w, h, false);
   const scene = new THREE.Scene();
   const dispose = lightScene(renderer, scene);
-  const gun = buildGun(id, gunMaterials(id, 0xffffff));
+  const gun = buildGun(id, gunMaterials());
   gun.root.remove(gun.leftHand, gun.rightHand);
   const pivot = new THREE.Group();
   pivot.add(gun.root);
@@ -37,7 +37,7 @@ function shoot(id: WeaponId, w: number, h: number, yaw: number, pitch: number, r
 
 /** File name → data URL. */
 export function renderPictures(): Record<string, string> {
-  const side = (id: WeaponId) => shoot(id, 640, 288, -Math.PI / 2 + 0.16, 0.1, 0);
+  const side = (id: WeaponId) => shoot(id, 1240, 420, -Math.PI / 2 + 0.16, 0.1, 0);
   return {
     ...Object.fromEntries(WEAPON_IDS.map((id) => [id, side(id)])),
   };

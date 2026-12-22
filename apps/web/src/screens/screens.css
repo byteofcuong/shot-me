@@ -1,136 +1,298 @@
-/* ============================== HOME ============================== */
+/* ============================== HOME ==============================
+   Drawn on a page of 390 × 844; `--u` is one pixel of it. The page covers the screen like a poster. */
 
 .home {
-  max-width: 480px;
-  margin: 0 auto;
+  min-height: 100%;
+  background: linear-gradient(var(--red) 100vh, var(--ink) 0);
 }
-/* The whole game on one screen; a strip of what follows shows at the bottom. */
 .home-first {
+  --col: min(100vw, 480px);
+  --h: 100vh;
+  --h: 100svh;
+  --u: max(var(--col) / 390, var(--h) / 844);
   position: relative;
-  display: flex;
-  flex-direction: column;
-  height: max(560px, calc(100vh - 28px));
-  height: max(560px, calc(100svh - 28px));
+  height: max(520px, var(--h));
+  overflow: hidden;
+  background: var(--red);
 }
-.home h1 {
+.home-page {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  top: calc(var(--safe-top) + 14px);
-  color: #fff;
+  left: calc(50% - 195 * var(--u));
+  /* A low screen loses the air above the head first. */
+  top: calc(-1 * min(844 * var(--u) - var(--h), 108 * var(--u)));
+  width: calc(390 * var(--u));
+  height: calc(844 * var(--u));
+  will-change: transform;
 }
-.hero {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  margin-top: calc(var(--safe-top) + 9svh);
+.home-page img {
+  position: absolute;
+  left: -20%; /* the pictures are wider than the page: WIDE in tools/key-art/render.py */
+  top: 0;
+  width: 140%;
+  pointer-events: none;
+}
+.home-page .home-body {
+  left: -40%;
+  width: 180%;
+}
+.home-back,
+.home-front,
+.home-gun {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+/* The barrel end is what everything in front turns about. */
+.home-front,
+.home-gun {
+  transform-origin: 64.1% 51.66%;
+}
+/* Never quite still: the body breathes, the gun and the name float in front of it. */
+.is-in .home-back {
+  animation: drift-back 5.2s ease-in-out infinite alternate;
+}
+.is-in .home-front {
+  animation: drift-front 5.2s ease-in-out infinite alternate;
+}
+@keyframes drift-back {
+  from {
+    transform: translate(-0.5%, 0.25%) scale(1.012);
+  }
+  to {
+    transform: translate(0.5%, -0.35%) scale(1.012);
+  }
+}
+@keyframes drift-front {
+  from {
+    transform: translate(0.6%, -0.3%);
+  }
+  to {
+    transform: translate(-0.6%, 0.35%);
+  }
+}
+.home-head {
+  transform-origin: 48% 70%;
+  visibility: hidden;
+}
+.home-head.on {
+  visibility: visible;
+}
+.home-muzzle {
+  position: absolute;
+  left: 64.1%;
+  top: 51.66%;
+  width: calc(110 * var(--u));
+  height: calc(110 * var(--u));
+  margin: calc(-55 * var(--u)) 0 0 calc(-55 * var(--u));
+  border-radius: 50%;
+}
+.home h1 span {
+  position: absolute;
+  font-weight: 900;
+  font-size: calc(154 * var(--u));
+  line-height: 1;
+  letter-spacing: 0;
+  color: #fff;
+  pointer-events: none;
+}
+.letter-S {
+  left: calc(-10 * var(--u));
+  top: calc(361 * var(--u));
+}
+.letter-H {
+  left: calc(83 * var(--u));
+  top: calc(361 * var(--u));
+}
+.letter-T {
+  left: calc(309 * var(--u));
+  top: calc(361 * var(--u));
+}
+.letter-M {
+  left: calc(-9 * var(--u));
+  top: calc(478 * var(--u));
+}
+.letter-E {
+  left: calc(122 * var(--u));
+  top: calc(478 * var(--u));
+}
+
+/* The way in: body, gun straight at you, then the letters one by one against the ring. */
+.home:not(.is-in) .home-page,
+.home:not(.is-in) .home-id {
+  visibility: hidden;
+}
+.is-in .home-back > * {
+  animation: body-in 0.9s var(--out) both;
+}
+@keyframes body-in {
+  from {
+    transform: translateY(16%) scale(1.12);
+  }
+}
+.is-in .home-gun {
+  animation: gun-in 0.75s var(--back) 0.03s both;
+}
+@keyframes gun-in {
+  from {
+    transform: scale(0);
+  }
+}
+.is-in h1 span {
+  animation: letter-in 0.62s var(--out) both;
+}
+.is-in .letter-H {
+  animation-delay: 0.36s;
+}
+.is-in .letter-S {
+  --from: translateX(-160%);
+  animation-delay: 0.42s;
+}
+.is-in .letter-T {
+  --from: translateX(160%);
+  animation-delay: 0.42s;
+}
+.is-in .letter-M {
+  animation-delay: 0.52s;
+}
+.is-in .letter-E {
+  --from: translateY(260%);
+  animation-delay: 0.58s;
+}
+@keyframes letter-in {
+  from {
+    transform: var(--from, translateX(-260%));
+  }
+}
+
+.home-swipe {
+  position: absolute;
+  inset: 0;
   touch-action: pan-y;
   cursor: grab;
 }
-.hero:active {
-  cursor: grabbing;
-}
-.hero:focus-visible {
-  outline-offset: -4px;
-}
-.hero canvas,
-.hero img {
+.home-id {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.hero img {
-  object-fit: contain;
-  object-position: 50% 100%;
-}
-.hero.is-live img,
-.hero:not(.is-live) canvas {
-  visibility: hidden;
-}
-.picks {
-  position: relative;
+  left: calc(50% - var(--col) / 2);
+  bottom: calc(84px + var(--safe-bottom) + 6px);
   display: flex;
-  flex: none;
-  height: 72px;
-  background: var(--bg);
+  align-items: center;
+  gap: 12px;
+  width: var(--col);
+  padding: 0 18px;
 }
-.picks button {
+.is-in .home-id {
+  animation: id-in 0.6s var(--out) 0.7s both;
+}
+@keyframes id-in {
+  from {
+    transform: translateY(70px);
+  }
+}
+.home-name {
   flex: 1;
-  display: grid;
-  place-items: center;
+  min-width: 0;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #fff;
+  font-weight: 900;
+  font-size: 30px;
+  letter-spacing: -0.05em;
+}
+.home-name:focus-visible {
+  outline: 0;
+  box-shadow: 0 -8px 0 -5px #fff inset;
+}
+.home-name::placeholder {
+  color: #fff;
+  opacity: 0.72;
+}
+.home-mask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
   padding: 0;
   border: 0;
   background: none;
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
 }
-.picks img {
-  width: 66px;
-  height: 66px;
-  filter: brightness(0);
-  opacity: 0.34;
-}
-.picks [aria-checked="true"] img {
-  filter: none;
-  opacity: 1;
-}
-.home-name {
-  flex: none;
-  width: 100%;
-  height: 72px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 0;
-  background: #fff;
-  font-weight: 900;
-  font-size: 24px;
-  letter-spacing: -0.03em;
-}
-.home-name::placeholder {
-  color: #5c5d63;
-  opacity: 1;
-}
-.home-name:focus-visible {
-  outline-color: var(--ink);
-  outline-offset: -3px;
-}
+
+/* White block, black block. The black one slides over the white one when it has a code to ask for. */
 .home-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
-  flex: none;
-  height: 84px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(84px + var(--safe-bottom));
+  overflow: hidden;
+  background: var(--ink);
 }
 .home-bar button {
+  height: 84px;
   padding: 0;
   border: 0;
   font-weight: 900;
-  letter-spacing: -0.04em;
-}
-.home-bar button:active:not(:disabled) {
-  opacity: 0.8;
+  letter-spacing: -0.05em;
 }
 .bar-create {
-  padding: 0 20px !important;
-  background: var(--ink);
-  color: #fff;
+  position: absolute;
+  left: 0;
+  width: 65%;
+  height: 100% !important;
+  padding-bottom: var(--safe-bottom) !important;
+  background: #fff;
+  color: var(--ink);
   font-size: 28px;
-  text-align: left;
 }
 .bar-create small {
   display: block;
+  padding: 0 14px;
   font-size: 17px;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  color: var(--grey);
 }
-.bar-join {
-  background: var(--red);
-  color: var(--ink);
-  font-size: 22px;
-}
-.home-bar.is-joining {
-  grid-template-columns: 52px minmax(0, 1fr) 132px;
+.bar-panel {
+  position: absolute;
+  inset: 0;
   background: var(--ink);
+  transform: translateX(65%);
+  transition: transform 0.5s var(--out);
+}
+.is-joining .bar-panel {
+  transform: none;
+}
+.bar-enter {
+  position: absolute;
+  left: 0;
+  width: 35%;
+  background: none;
   color: #fff;
+  font-size: 22px;
+  transition: opacity 0.2s;
+}
+.is-joining .bar-enter {
+  opacity: 0;
+}
+.bar-form {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 128px;
+  align-items: center;
+  max-width: 480px;
+  height: 84px;
+  margin: 0 auto;
+  opacity: 0;
+  transition: opacity 0.2s 0.1s;
+}
+.is-joining .bar-form {
+  opacity: 1;
+}
+.bar-form .code-input {
+  height: 60px;
 }
 .bar-close {
   display: grid;
@@ -138,15 +300,23 @@
   background: none;
   color: #fff;
 }
-.is-joining .bar-join:disabled {
-  background: #2c2d32;
-  color: var(--grey);
+.bar-join {
+  grid-column: 3;
+  background: none;
+  color: #fff;
+  font-size: 22px;
+}
+.bar-join:disabled {
+  color: var(--off-fg);
 }
 .home-more {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 28px 20px calc(var(--safe-bottom) + 28px);
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 32px 18px calc(var(--safe-bottom) + 28px);
+  background: var(--ink);
   font-size: 15px;
 }
 .home-more .link {
@@ -154,191 +324,260 @@
 }
 .home-pitch {
   font-weight: 900;
-  font-size: 28px;
+  font-size: 34px;
   line-height: 1.12;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.05em;
 }
 
-/* ============================== LOBBY ============================== */
+/* ============================== LOBBY ==============================
+   Two colours facing each other over a black band with the code. */
 
 .lobby {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  max-width: 620px;
-  margin: 0 auto;
-}
-.lobby-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: calc(var(--safe-top) + 12px) var(--pad) 8px;
-}
-.room-code {
-  flex: 1;
-  text-align: center;
-  font-size: 46px;
-  letter-spacing: 0.02em;
-}
-.icon-btn.accent {
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
   background: var(--ink);
-  color: #fff;
 }
-.lobby-status {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 var(--pad) 6px;
-}
-.versus {
-  flex: 1;
-  min-height: 412px; /* two rows; also keeps the pictures from pushing the page taller */
-  display: flex;
-  flex-direction: column;
-}
-/* Each team shoulder to shoulder on the bare page. */
-.team {
+.half {
   position: relative;
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 206px;
-  padding: 6px 6px 0;
+  min-height: 0;
   overflow: hidden;
+  background: var(--red);
+  animation: from-left 0.62s var(--out) both;
 }
-.team-head {
+.half-red {
+  order: 0;
+}
+.half-blue {
+  order: 2;
+  background: var(--blue);
+  animation-name: from-right;
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-101%);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(101%);
+  }
+}
+.half-top {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  top: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 10px;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 18px 0 14px;
 }
-.team-head h2 {
-  font-size: 32px;
+.half-red .half-top {
+  top: var(--safe-top);
 }
-.team-head span {
-  font-size: 20px;
+.half-switch {
+  margin-left: auto;
 }
 .slots {
-  flex: 1;
-  display: grid;
-  grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr));
-  min-height: 0;
+  position: absolute;
+  inset: 0 max(0px, 50% - 310px);
+  display: flex;
 }
 .slot {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
+  flex: 1;
   min-width: 0;
-  min-height: 0;
-  text-align: center;
 }
-/* As tall as the row allows, wider than the place: elbows and guns cross in front of the neighbours. */
-.slot img {
-  flex: 0 1 240px;
-  min-height: 0;
-  max-width: none;
+/* Much wider than their place: shoulders and guns cross in front of the neighbours. */
+.slot-who {
+  position: absolute;
+  z-index: calc(var(--i) + 1);
+  left: 50%;
+  bottom: -14px;
+  height: min(100%, 88vw, 540px);
   aspect-ratio: 4 / 5;
-  margin: 0 -100%;
+  margin-left: calc(min(100%, 88vw, 540px) * -0.4);
+  animation: stand-up 0.7s var(--out) calc(0.16s + var(--i) * 0.07s) both;
+}
+.slot:last-child .slot-who {
+  z-index: 0;
+}
+.slot-who img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
-.slot.is-empty img {
+.slot-dark {
   filter: brightness(0);
-  opacity: 0.1;
+  opacity: 0.42;
 }
-.slot.is-off img {
-  opacity: 0.35;
+.slot.is-empty .slot-dark {
+  opacity: 0.09;
+}
+/* Ready: the light goes on. */
+.slot-lit {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.is-ready .slot-lit {
+  opacity: 1;
+}
+.is-ready .slot-who img {
+  animation: ready-pop 0.5s var(--out);
+}
+@keyframes ready-pop {
+  0% {
+    transform: none;
+  }
+  22% {
+    transform: translateY(-5%) scale(1.06);
+  }
+  100% {
+    transform: none;
+  }
 }
 .slot-name {
-  flex: none;
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 10px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
-  width: 100%;
-  height: 30px;
-  padding: 0 6px;
-  background: var(--bg);
-  font-size: 16px;
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 21px;
   font-weight: 900;
-  letter-spacing: -0.03em;
+  line-height: 1.3;
+  letter-spacing: -0.05em;
+  transform: translateX(-50%);
 }
-.slot-name > span:last-child {
+.slot-name.is-long {
+  font-size: 14.5px;
+}
+.slot-name.is-longer {
+  font-size: 12.5px;
+}
+.slot-name > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.slot.is-ready .slot-name {
-  background: var(--ink);
-  color: #fff;
-}
-.slot.is-empty .slot-name {
-  font-weight: 500;
-  color: var(--dim);
-}
-.slot small {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+.slot-name svg {
   flex: none;
-  min-height: 24px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
 }
-.slot.is-empty {
-  padding-bottom: 24px;
+.is-cold .slot-name {
+  opacity: 0.78;
 }
-.crown {
-  display: inline-flex;
+.is-me .slot-name {
+  padding: 0 6px;
+  background: #fff;
+  color: var(--ink);
+  opacity: 1;
 }
 
-.rules {
+.band-code {
+  order: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px var(--pad) 12px;
-  font-size: 15px;
-  font-weight: 700;
+  flex: none;
+  width: 100%;
+  max-width: 620px;
+  height: 104px;
+  margin: 0 auto;
+  padding: 0 18px 0 14px;
 }
-.rules p + p {
-  margin-top: 2px;
-  font-size: 14px;
-  font-weight: 500;
+.room-code {
+  display: flex;
+  font-size: min(84px, (100vw - 172px) / var(--wide));
+  letter-spacing: -0.05em;
+}
+.room-code span {
+  overflow: hidden;
+  padding-right: 0.05em;
+}
+.room-code i {
+  display: block;
+  font-style: normal;
+  animation: rise 0.6s var(--out) calc(0.24s + var(--i) * 0.06s) both;
+}
+.band-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.band-side .bare-btn {
+  font-size: 18px;
+  font-weight: 900;
+}
+.band-side .band-rules {
+  font-size: 13px;
+  font-weight: 700;
   color: var(--dim);
 }
-/* Blocks edge to edge along the bottom, like the home screen. */
-.action-bar {
-  padding-bottom: var(--safe-bottom);
-  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% var(--safe-bottom) no-repeat;
+
+/* One bar for the one thing to do now; the way back slides in beside it. */
+.lobby-bar {
+  order: 3;
+  position: relative;
+  flex: none;
+  height: calc(84px + var(--safe-bottom));
+  overflow: hidden;
+  background: var(--ink);
+  animation: from-below 0.6s var(--out) 0.2s both;
 }
-.action-bar .hint {
-  padding: 0 var(--pad) 10px;
-  font-size: 15px;
-  font-weight: 500;
+@keyframes from-below {
+  from {
+    transform: translateY(101%);
+  }
 }
-.action-row {
-  display: flex;
+.lobby-bar button {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0 10px var(--safe-bottom);
+  border: 0;
+  font-weight: 900;
+  letter-spacing: -0.05em;
 }
-.action-row .btn {
-  min-height: 72px;
-}
-.action-row .grow {
-  flex: 1;
-  font-size: 22px;
-}
-.action-bar > .btn {
+.bar-main {
+  right: 0;
   width: 100%;
+  background: #fff;
+  color: var(--ink);
+  font-size: 34px;
+  transition: transform 0.5s var(--out);
 }
-.action-bar .btn:disabled {
-  background: #9da1a9;
-  color: #3a3c42;
+.bar-main .swap {
+  transition: transform 0.5s var(--out);
 }
-.action-row + .btn:not(:disabled) {
-  border-top: 1px solid #3a3b40;
+.is-ready .bar-main {
+  transform: translateX(96px);
+}
+.is-ready .bar-main .swap {
+  transform: translateX(-48px);
+}
+.is-waiting .bar-main {
+  background: #242529;
+  color: #fff;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.bar-undo {
+  left: 0;
+  width: 96px;
+  background: none;
+  color: #fff;
+  font-size: 20px;
 }
 
 /* ---- settings and safety sheets ---- */
@@ -381,7 +620,7 @@
 .segmented button {
   min-height: 56px;
   border: 0;
-  background: var(--grey);
+  background: var(--panel);
   font-weight: 700;
 }
 .segmented button.on {

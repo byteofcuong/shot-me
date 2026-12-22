@@ -3,6 +3,7 @@
 .combat {
   position: fixed;
   inset: 0;
+  --band: calc(118px + var(--safe-bottom));
   overflow: hidden;
   background: #000;
   color: #fff;
@@ -60,9 +61,8 @@
 .cb-marks .off {
   opacity: 0;
 }
-.is-dead .cb-view,
-.is-round-over .cb-view {
-  filter: grayscale(1) brightness(0.55);
+.is-dead .cb-view {
+  filter: grayscale(1) contrast(1.05);
 }
 .cb-hurt {
   background: radial-gradient(ellipse at center, rgba(255, 36, 8, 0) 40%, rgba(255, 36, 8, 0.85) 100%);
@@ -117,7 +117,7 @@
 .crosshair i {
   position: absolute;
   background: var(--xh);
-  box-shadow: 0 0 0 1.5px rgba(8, 8, 10, 0.75);
+  box-shadow: 0 0 0 1.5px rgba(6, 6, 7, 0.75);
   opacity: calc(1 - var(--ads) * 0.35);
 }
 .crosshair i:nth-child(1),
@@ -151,7 +151,7 @@
   width: 4px;
   height: 4px;
   background: var(--xh);
-  box-shadow: 0 0 0 1.5px rgba(8, 8, 10, 0.75);
+  box-shadow: 0 0 0 1.5px rgba(6, 6, 7, 0.75);
 }
 /* The gun's own sight takes over. */
 .crosshair.hollow i,
@@ -221,7 +221,7 @@
   font-size: 30px;
   -webkit-text-stroke: 5px var(--ink);
   paint-order: stroke fill;
-  animation: dmg 0.8s var(--ease-out) both;
+  animation: dmg 0.8s var(--out) both;
 }
 .hit-marker.head .dmg {
   color: var(--red);
@@ -296,7 +296,7 @@
   fill: var(--red);
 }
 
-/* ---- top: score, clock, lives ---- */
+/* ---- top: score, clock, lives. No boxes: a dark edge keeps the colours apart from the sky ---- */
 
 .tb {
   position: absolute;
@@ -306,61 +306,60 @@
   top: 0;
   display: grid;
   grid-template-columns: 1fr 92px 1fr;
-  padding: var(--safe-top) 0 0;
+  padding: calc(var(--safe-top) + 10px) 14px 0;
+  animation: from-above 0.6s var(--out) 0.25s both;
+}
+@keyframes from-above {
+  from {
+    transform: translateY(-110%);
+  }
 }
 .tb-team {
   min-width: 0;
 }
-.tb-plate {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 52px;
-  padding: 0 12px;
-  background: var(--tc);
+.tb-score {
+  display: block;
+  width: fit-content;
+  font-size: 84px;
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+  color: var(--tc);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
 }
-.tb-plate b {
-  font-size: 38px;
-}
-.tb .tc-blue .tb-plate {
-  flex-direction: row-reverse;
-}
-.pips {
-  display: inline-flex;
-  gap: 3px;
-}
-.pips i {
-  width: 9px;
-  height: 18px;
-  background: rgba(8, 8, 10, 0.32);
-}
-.pips i.on {
-  background: #fff;
+.tb-team.tc-blue .tb-score {
+  margin-left: auto;
 }
 .tb-mid {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 6px 0 0;
-  height: 52px;
-  background: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.1;
+  padding-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: 0 0 4px var(--ink), 0 1px 3px var(--ink);
 }
 .tb-mid b {
-  font-size: 27px;
+  font-size: 34px;
 }
 .tb-mid b.hurry {
   color: var(--red);
+  animation: tick 1s var(--out) infinite;
+}
+@keyframes tick {
+  0% {
+    transform: scale(1.3);
+  }
+  40% {
+    transform: none;
+  }
 }
 .tb-exit {
   display: grid;
   place-items: center;
   width: 52px;
   height: 48px;
-  margin-top: 6px;
   border: 0;
   background: none;
   color: #fff;
@@ -368,48 +367,44 @@
 }
 .tb-players {
   display: flex;
-  gap: 2px;
-  margin-top: 2px;
+  gap: 4px;
+  margin-top: 6px;
 }
 .tb-players li {
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-.tb-players .lives {
-  padding: 3px;
-  background: var(--ink);
+  gap: 2px;
 }
 .tb-players .face {
-  width: 36px;
-  height: 36px;
-  background: var(--grey);
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 0 2px var(--ink));
 }
-.tb-players .me .face {
-  background: #fff;
-}
-.tb-players .down .face,
-.tb-players .out .face {
-  background: #3a3b40;
+.tb-players img {
+  transition: transform 0.4s var(--in);
 }
 .tb-players .down img {
+  transform: translateY(45%) rotate(80deg);
   filter: grayscale(1) brightness(0.6);
 }
 .tb-players .out img {
-  filter: brightness(0);
+  transform: translateY(110%);
 }
-.tb .tc-blue .tb-players {
+.tb-team.tc-blue .tb-players {
   justify-content: flex-end;
 }
 .lives {
   display: inline-flex;
   flex: none;
-  gap: 2px;
+  gap: 3px;
 }
 .lives i {
   width: 7px;
   height: 7px;
-  background: rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 1.5px rgba(6, 6, 7, 0.7);
 }
 .lives i.on {
   background: #fff;
@@ -419,13 +414,13 @@
 .kill-feed {
   position: absolute;
   z-index: 4;
-  top: calc(var(--safe-top) + 118px);
+  top: calc(var(--safe-top) + 152px);
   display: flex;
   flex-direction: column;
   pointer-events: none;
 }
 .cb-chips {
-  left: 10px;
+  left: 14px;
   gap: 2px;
 }
 .tag {
@@ -439,6 +434,7 @@
   background: var(--ink);
   text-shadow: none;
 }
+.is-dead .kill-feed,
 .is-dead .cb-chips,
 .is-round-over .cb-chips,
 .is-round-over .kill-feed {
@@ -455,7 +451,7 @@
   height: 30px;
   background: var(--ink);
   font-size: 13px;
-  animation: feed 0.2s var(--ease-out);
+  animation: feed 0.4s var(--out);
 }
 .kill-feed b {
   max-width: 30vw;
@@ -494,171 +490,249 @@
 
 .cb-shielded {
   position: absolute;
-  left: 50%;
+  z-index: 3;
+  left: 0;
+  right: 0;
   top: 60%;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  width: max-content;
-  max-width: 82vw;
-  padding: 9px 14px;
+  padding: 11px 18px;
   background: #fff;
   color: var(--ink);
   font-size: 14px;
-  font-weight: 600;
-  transform: translateX(-50%);
+  font-weight: 700;
+  animation: from-left 0.45s var(--out) both;
 }
 .cb-shielded svg {
   flex: none;
 }
 
-/* ---- the kill plate: the loudest thing on the screen ---- */
+/* ---- a kill: a block in the loser's colour sweeps across, says who, and sweeps on ---- */
 
 .kill-card {
   position: absolute;
   z-index: 6;
   left: 0;
   right: 0;
-  top: max(17%, calc(var(--safe-top) + 150px));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  animation: card-out 0.2s ease-in 2.05s both;
-}
-/* The edges light up for a moment: seen from the corner of the eye while looking at the target. */
-.kill-flare {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse 80% 68% at 50% 46%, transparent 55%, rgba(255, 255, 255, 0.9) 100%);
-  animation: flare 0.5s ease-out both;
-}
-@keyframes flare {
-  0% {
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-/* Who fell: their colour drains away while the plate is up. */
-.kill-victim {
-  width: 112px;
-  height: 112px;
-  object-fit: contain;
-  background: var(--grey);
-  animation:
-    slam 0.18s var(--ease-out) both,
-    drain 0.4s linear 0.35s both;
-}
-@keyframes drain {
-  to {
-    filter: grayscale(1) brightness(0.8);
-  }
-}
-.kill-plate {
-  max-width: 100vw;
-  padding: 10px 20px 14px;
-  background: #fff;
-  color: var(--ink);
-  animation: slam 0.18s var(--ease-out) both;
-}
-.kill-plate b {
-  display: block;
-  font-size: min(10vw, 46px, var(--fit, 46px));
-  line-height: 1.15;
+  top: max(19%, calc(var(--safe-top) + 158px));
+  height: 148px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.level-2 .kill-plate b {
-  font-size: min(14vw, 64px);
-}
-.level-3 .kill-plate b,
-.level-4 .kill-plate b {
-  font-size: min(17vw, 80px);
-}
-.kill-line {
-  display: flex;
-  align-items: center;
-  background: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  animation: line-in 0.2s var(--ease-out) 0.12s both;
-}
-.kill-line > * {
-  padding: 8px 12px;
-}
-.kill-line em {
-  font-style: normal;
-  background: var(--red-plate);
-}
-.kill-line strong {
-  font-size: 19px;
-}
-@keyframes slam {
-  from {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-@keyframes line-in {
-  from {
-    transform: translateY(-60%);
-    opacity: 0;
-  }
+  pointer-events: none;
+  animation: card-out 0.32s var(--in) 1.95s both;
 }
 @keyframes card-out {
   to {
-    transform: translateX(-105%);
+    transform: translateX(101%);
   }
 }
+.kill-sweep {
+  position: absolute;
+  inset: 0;
+  background: var(--tc);
+  animation: from-left 0.42s var(--out) both;
+}
+/* White runs ahead of the colour. */
+.kill-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100% 0 100%;
+  background: #fff;
+  animation: ahead 0.62s var(--out) both;
+}
+@keyframes ahead {
+  from {
+    transform: translateX(-26%);
+  }
+}
+/* Who fell drops out of the picture. */
+.kill-victim {
+  position: absolute;
+  right: -14px;
+  bottom: -8px;
+  width: 156px;
+  animation:
+    victim-in 0.4s var(--out) 0.08s both,
+    victim-out 0.62s var(--in) 0.72s forwards;
+}
+@keyframes victim-in {
+  from {
+    transform: translateX(110%);
+  }
+}
+@keyframes victim-out {
+  to {
+    transform: translate(-16%, 115%) rotate(-58deg);
+  }
+}
+.kill-words {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.kill-words b,
+.kill-words p {
+  overflow: hidden;
+}
+.kill-words span {
+  display: block;
+  white-space: nowrap;
+  animation: rise 0.45s var(--out) 0.14s both;
+}
+.kill-words p span {
+  animation-delay: 0.22s;
+}
+.kill-words b {
+  font-size: min(58px, var(--fit, 58px));
+  line-height: 1.25;
+  letter-spacing: -0.06em;
+}
+.level-2 .kill-words b,
+.level-3 .kill-words b,
+.level-4 .kill-words b {
+  font-size: min(76px, var(--fit, 76px));
+}
+.kill-words p {
+  font-size: 16px;
+  font-weight: 700;
+}
+.kill-words strong {
+  font-weight: 900;
+}
 
+/* The word flies on past you, the way everything here moves. */
 .go-splash {
   position: absolute;
-  z-index: 7;
-  left: 0;
-  right: 0;
-  top: 28%;
-  padding: 24px var(--pad) 30px;
-  background: var(--ink);
+  z-index: 90;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
-  animation:
-    slab-in 0.2s var(--ease-out) both,
-    card-out 0.2s ease-in 1.28s both;
+  text-align: center;
 }
 .go-splash span,
 .go-splash b {
   display: block;
+  color: #fff;
+  -webkit-text-stroke: 10px var(--ink);
+  paint-order: stroke fill;
 }
 .go-splash span {
-  font-size: 26px;
+  font-size: 34px;
+  animation:
+    go-in 0.6s var(--out) 0.1s both,
+    go-out 0.3s var(--in) 1s forwards;
 }
 .go-splash b {
-  font-size: min(37vw, 190px);
+  font-size: min(38vw, 200px);
   line-height: 1.12;
   letter-spacing: -0.07em;
+  animation:
+    go-in 0.6s var(--out) 0.22s both,
+    go-out 0.36s var(--in) 1.2s forwards;
 }
-@keyframes slab-in {
+@keyframes go-in {
   from {
-    transform: translateX(105%);
+    transform: scale(0);
+  }
+}
+@keyframes go-out {
+  to {
+    transform: scale(5);
+    opacity: 0;
   }
 }
 
-/* ---- controls ---- */
+/* ---- the band is your health, you stand in front of it ---- */
 
-.ctl {
+.band {
   position: absolute;
   z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--band);
+  background: var(--ink);
+  pointer-events: none;
+  animation: from-below 0.6s var(--out) 0.3s both;
+}
+.band-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--tc);
+  transform-origin: 0 50%;
+  transition: transform 0.28s var(--out);
+}
+.band-fill.lost {
+  background: #fff;
+  transition: transform 0.5s var(--in) 0.22s;
+}
+.is-low .band-fill:not(.lost) {
+  animation: low-band 0.95s ease-in-out infinite;
+}
+@keyframes low-band {
+  50% {
+    opacity: 0.45;
+  }
+}
+.band-vest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  height: 7px;
+  background: #fff;
+  transform-origin: 0 50%;
+  transition: transform 0.28s var(--out);
+}
+.band-who {
+  position: absolute;
+  left: -20px;
+  bottom: 0;
+  width: 158px;
+}
+.band-hp {
+  position: absolute;
+  left: 124px;
+  bottom: calc(var(--safe-bottom) + 12px);
+}
+.band-hp b {
+  display: block;
+  font-size: 62px;
+  letter-spacing: -0.06em;
+  transform-origin: 0 100%;
+}
+.band-lives {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.band-lives .lives i {
+  width: 10px;
+  height: 10px;
+}
+
+/* ---- buttons ---- */
+
+.ctl-buttons {
+  position: absolute;
+  z-index: 6;
   inset: auto 0 0;
   height: 0;
 }
-.ctl.is-off {
+.is-off .ctl-buttons {
   visibility: hidden;
 }
 .round-btn {
@@ -670,47 +744,39 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(8, 8, 10, 0.72);
+  background: rgba(6, 6, 7, 0.78);
   color: #fff;
   touch-action: none;
+  transition: transform 0.3s var(--back);
+  animation: pop-in 0.5s var(--back) 0.5s both;
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0);
+  }
 }
 .round-btn:active:not(:disabled) {
-  background: #fff;
-  color: var(--ink);
+  transform: scale(0.9);
+  transition-duration: 0.04s;
 }
-.round-btn:disabled {
-  opacity: 0.45;
+.round-btn:disabled > svg {
+  opacity: 0.4;
 }
 .round-btn.fire {
-  right: 18px;
-  bottom: calc(var(--safe-bottom) + 112px);
-  width: 104px;
-  height: 104px;
-  background: #fff;
-  color: var(--ink);
-}
-.round-btn.fire:active:not(:disabled) {
-  background: var(--grey);
-  transform: scale(0.94);
+  right: 22px;
+  bottom: calc(var(--safe-bottom) + 56px);
+  width: 136px;
+  height: 136px;
+  background: none;
+  animation-delay: 0.38s;
 }
 .round-btn.reload {
-  right: 132px;
-  bottom: calc(var(--safe-bottom) + 108px);
-}
-.round-btn.reload.busy {
-  opacity: 1;
-}
-.round-btn.reload.busy svg {
-  animation: turn var(--reload) linear;
-}
-@keyframes turn {
-  to {
-    transform: rotate(1080deg);
-  }
+  right: 168px;
+  bottom: calc(var(--band) + 14px);
 }
 .round-btn.ads {
   left: 18px;
-  bottom: calc(var(--safe-bottom) + 112px);
+  bottom: calc(var(--band) + 56px);
   width: 78px;
   height: 78px;
 }
@@ -720,260 +786,311 @@
 }
 .round-btn.medkit {
   left: 27px;
-  bottom: calc(var(--safe-bottom) + 204px);
+  bottom: calc(var(--band) + 146px);
 }
 .round-btn em {
   position: absolute;
-  right: -4px;
-  top: -4px;
-  min-width: 24px;
-  padding: 4px;
-  background: #fff;
-  color: var(--ink);
+  right: 0;
+  top: 0;
   font-style: normal;
-  font-size: 16px;
+  font-size: 20px;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
 }
-.ctl-strip {
+.gun-swap {
+  position: absolute;
+  right: 22px;
+  bottom: calc(var(--safe-bottom) + 202px);
+  width: 136px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transition: transform 0.3s var(--back);
+}
+.gun-swap:active {
+  transform: scale(0.92);
+}
+.gun-swap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: brightness(0) invert(1) drop-shadow(0 0 2px var(--ink));
+  animation: feed 0.4s var(--out) both;
+}
+
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ring circle {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 25;
+}
+.ring .ring-hole {
+  fill: var(--ink);
+  stroke: none;
+}
+.ring .ring-track {
+  opacity: 0.26;
+}
+.ring .ring-arc {
+  stroke-dasharray: 1.01; /* a little more than once around: no seam when full */
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.16s linear;
+}
+.ring .ring-arc.is-sweeping {
+  animation: sweep var(--sweep) linear both;
+}
+@keyframes sweep {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ring b {
+  position: relative;
+  font-size: 46px;
+  letter-spacing: -0.06em;
+}
+.few .ring b {
+  color: var(--red);
+}
+.ring-wave {
+  position: absolute;
+  inset: 0;
+  border: 8px solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+/* ---- brought down: the one who did it stands over you in the camera picture ---- */
+
+.death {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* The hit itself: white for a blink, and in the white the picture loses its colour. */
+}
+.death::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: blink-white 0.4s ease-out;
+}
+@keyframes blink-white {
+  from {
+    opacity: 1;
+  }
+}
+.death-who {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  height: min(100% - 96px, 100vw * 2.165);
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  animation: loom 0.95s var(--out) 0.12s both;
+}
+@keyframes loom {
+  from {
+    transform: translate(-50%, 78%) scale(1.25);
+  }
+  to {
+    transform: translate(-50%, 0);
+  }
+}
+.death-band {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  background: rgba(8, 8, 10, 0.82);
-  padding-bottom: var(--safe-bottom);
-  pointer-events: none;
+  height: var(--band);
+  padding: 8px 170px 0 18px;
+  background: var(--tc);
+  animation: from-right 0.55s var(--out) 0.2s both;
 }
-.vitals {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 10px 10px;
+.death-band h2 {
+  overflow: hidden;
+  font-size: 46px;
+  line-height: 1.2;
+  letter-spacing: -0.06em;
 }
-.vitals-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.death-band h2 span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: rise 0.55s var(--out) 0.42s both;
 }
-.vitals-row b {
-  margin-left: auto;
-  font-size: 42px;
+.death-did {
+  font-size: 22px;
+  margin-top: -2px;
 }
-.lives.big {
-  gap: 4px;
+.death-gun {
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.lives.big i {
-  width: 12px;
-  height: 12px;
+.death-ring {
+  position: absolute;
+  z-index: 4;
+  right: 22px;
+  bottom: calc(var(--safe-bottom) + 56px);
 }
-.has-helmet {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dim);
+.death-ring .ring b {
+  font-size: 58px;
 }
-.bar {
-  position: relative;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.18);
+.death-out {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--band);
+  padding: 16px 18px 18px;
+  background: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  animation: from-left 0.55s var(--out) 0.36s both;
+}
+.death-out h3 {
+  margin: 0 0 6px;
+  font-size: 30px;
+}
+
+/* ---- the round is decided ---- */
+
+.round-over {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
   overflow: hidden;
 }
-.bar i {
+.ro-sweep {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  background: var(--tc, var(--ink));
+  animation: from-left 0.6s var(--out) both;
+}
+.by-blue .ro-sweep {
+  animation-name: from-right;
+}
+.ro-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100% 0 100%;
   background: #fff;
-  transition: width 0.12s var(--ease-out);
+  animation: ahead 0.8s var(--out) both;
 }
-.bar .lost {
-  background: var(--red);
-  transition: width 0.45s ease-in 0.35s;
+.by-blue .ro-sweep::before {
+  inset: 0 100% 0 -100%;
+  animation-name: ahead-back;
 }
-.bar.vest {
-  height: 6px;
+@keyframes ahead-back {
+  from {
+    transform: translateX(26%);
+  }
 }
-.bar.vest i {
-  background: var(--grey);
-}
-.is-low .bar.hp i {
-  background: var(--red);
-}
-.guns {
-  display: flex;
-  align-self: stretch;
-  pointer-events: auto;
-}
-.gun-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 92px;
-  min-height: 84px;
-  padding: 8px 6px;
-  border: 0;
-  background: none;
-  color: #fff;
-}
-.gun-slot img {
-  width: 76px;
-  height: 34px;
-  object-fit: contain;
-  filter: brightness(0) invert(1) opacity(0.6);
-}
-.gun-slot.on {
-  background: #fff;
-  color: var(--ink);
-}
-.gun-slot.on img {
-  filter: grayscale(1);
-}
-.ammo {
-  font-size: 29px;
-}
-.ammo small {
-  margin-left: 4px;
-  font-size: 14px;
-  opacity: 0.75;
-}
-.gun-slot.on .ammo.few {
-  color: var(--red-plate);
-}
-
-/* ---- death and round result: a grey block with who did it, their team's block under it ---- */
-
-.death,
-.round-over {
+.ro-body {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  padding-bottom: var(--safe-bottom);
-  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% var(--safe-bottom) no-repeat;
+  max-width: 620px;
+  margin: 0 auto;
+  padding-top: calc(var(--safe-top) + 18px);
 }
-.death {
-  z-index: 4;
-  top: calc(var(--safe-top) + 52px); /* below the score */
-}
-.round-over {
-  z-index: 8;
-}
-.death-who,
-.round-over .lineup {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  padding-top: calc(var(--safe-top) + 24px);
-  background: var(--grey);
-}
-.death-who {
-  padding-top: 56px; /* the players' lives hang over it */
-  object-fit: contain;
-  object-position: 50% 100%;
-}
-.round-over .lineup img {
-  max-height: 100%;
-  object-fit: contain;
-  object-position: 50% 100%;
-}
-.round-over .lineup.of-1 img {
-  width: min(92vw, 420px);
-}
-.death-card,
-.ro-slab {
-  padding: 18px var(--pad) 22px;
-  background: var(--tc, #2c2d32);
-}
-.death-card h2 {
-  font-size: min(11vw, 52px);
-  overflow-wrap: anywhere;
-}
-.death-gun {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  font-size: 16px;
-  font-weight: 700;
-}
-.death-gun img {
-  width: 92px;
-  height: 42px;
-  object-fit: contain;
-  filter: brightness(0) invert(1);
-}
-.death-clock {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 16px;
-  padding: 10px var(--pad) 14px;
-  background: var(--ink);
-  font-weight: 700;
-  font-size: 17px;
-}
-.death-clock b {
-  grid-area: 1 / 1 / 3 / 2;
-  min-width: 1.2em;
-  font-size: 88px;
-}
-.death-clock span:first-child {
-  align-self: end;
-}
-.death-clock span:last-child {
-  align-self: start;
-}
-.death-wait,
-.ro-next {
-  padding: 18px var(--pad) 20px;
-  background: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
-}
-.ro-slab h2 {
-  font-size: min(13.5vw, 84px);
-  letter-spacing: -0.06em;
+.ro-body h2 {
+  overflow: hidden;
+  padding: 0 16px;
+  font-size: min(18vw, 104px);
+  line-height: 1.22;
+  letter-spacing: -0.07em;
   white-space: nowrap;
 }
-.ro-slab p {
-  margin-top: 10px;
+.ro-body h2 span {
+  display: block;
+  animation: rise 0.6s var(--out) 0.16s both;
+}
+.ro-body > p {
+  padding: 0 18px;
   font-size: 17px;
   font-weight: 700;
+  animation: id-in 0.6s var(--out) 0.24s both;
 }
 .ro-score {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.ro-score > div {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 10px var(--pad) 14px;
-  background: #fff;
-  color: var(--tc);
+  padding: 10px 18px 0;
+  font-size: min(48vw, 250px);
+  line-height: 1;
+  letter-spacing: -0.08em;
 }
 .ro-score b {
-  font-size: 60px;
+  color: var(--ink);
+  animation: go-in 0.6s var(--back) 0.3s both;
 }
-.ro-score .pips i {
-  background: rgba(8, 8, 10, 0.16);
+.ro-score b.won {
+  color: #fff;
 }
-.ro-score .pips i.on {
-  background: var(--tc);
+.by-draw .ro-score b {
+  color: #fff;
+}
+.ro-score .roll-digit > span {
+  transition-duration: 0.9s;
+}
+.ro-body .lineup {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: calc(var(--safe-bottom) + 62px);
+}
+.ro-body .ro-next {
+  z-index: 2;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 18px calc(var(--safe-bottom) + 18px);
+  background: var(--ink);
+  font-size: 18px;
+  animation: from-below 0.5s var(--out) 0.5s both;
 }
 
-/* ---- shop ---- */
+/* ---- shop: a wall of your colour with the guns on it ---- */
 
-.is-buying .cb-gun {
-  filter: grayscale(1);
-}
 .shop-floor {
   position: absolute;
   inset: 0;
-  background: var(--bg);
+  background: var(--tc);
+  animation: from-below 0.55s var(--out) both;
+}
+/* The first shop follows the first tap, on the same colour. */
+.is-first .shop-floor {
+  animation: none;
+}
+.is-buying .cb-gun {
+  visibility: hidden;
 }
 .shop {
+  --w: min(100vw, 620px);
   position: absolute;
   z-index: 6;
   inset: 0;
@@ -981,197 +1098,231 @@
   flex-direction: column;
   max-width: 620px;
   margin: 0 auto;
-  color: var(--fg);
 }
 .shop-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: calc(var(--safe-top) + 12px) var(--pad) 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 14px;
+  flex: none;
+  height: calc(var(--safe-top) + 84px);
+  padding: var(--safe-top) 18px 0;
+  animation: from-above 0.5s var(--out) 0.1s both;
 }
-.shop-round strong {
-  font-size: 17px;
-}
-.shop-score {
-  display: flex;
-  width: fit-content;
-  margin-top: 5px;
-  font-size: 19px;
-  color: #fff;
-}
-.shop-score span {
-  padding: 5px 14px 6px;
-  background: var(--tc);
+.shop-money {
+  font-size: 34px;
 }
 .shop-clock {
+  justify-self: end;
   font-size: 56px;
+  letter-spacing: -0.06em;
 }
 .is-closing .shop-clock {
-  color: var(--red-plate);
+  animation: tick 1s var(--out) infinite;
 }
-.shop-show {
-  position: relative;
-  flex: none;
-  height: calc(34vh - 62px);
-  height: calc(34svh - 62px);
-  min-height: 168px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0 var(--pad);
-}
-.shop-still {
-  position: absolute;
-  left: 7%;
-  width: 86%;
-  top: 4%;
-  height: 56%;
-  object-fit: contain;
-}
-.shop-gear {
-  position: absolute;
-  inset: 0 0 38%;
-  display: grid;
-  place-items: center;
-}
-.shop-gear svg {
-  height: 100%;
-}
-.shop-name h2 {
-  font-size: 44px;
-}
-.shop-name p {
-  margin-top: 5px;
-  max-width: 44ch;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.35;
-}
-.shop-body {
+.rack {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  padding: 14px 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-.shop-stats {
+.rack::-webkit-scrollbar {
+  display: none;
+}
+.rack ul {
+  position: relative;
+}
+.rack li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transition: transform 0.5s var(--out);
+}
+.rack .rack-plate {
+  background: #fff;
+  transform-origin: 50% 50%;
+  animation: plate-in 0.5s var(--out) 0.2s backwards;
+}
+@keyframes plate-in {
+  from {
+    opacity: 0;
+  }
+}
+.rack-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  overflow: hidden;
+  text-align: left;
+  transition: color 0.2s;
+  animation: rack-in 0.6s var(--out) calc(0.12s + var(--wait)) both;
+}
+@keyframes rack-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+.is-leaving .rack-row {
+  animation: rack-out 0.26s var(--in) both;
+}
+.is-leaving .rack-plate {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+@keyframes rack-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+.rack-row.on {
+  color: var(--ink);
+}
+.rack-row.is-short:not(.on) > * {
+  opacity: 0.45;
+}
+/* Everything has the size it has when chosen, and is shrunk until then. */
+.rack-place {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--w) * 1.36);
+  aspect-ratio: 1240 / 420;
+  transform-origin: 0 0;
+  transform: translate(calc(var(--w) * 0.2), 2px) scale(0.6);
+  transition: transform 0.55s var(--out);
+}
+.on .rack-place {
+  transform: translate(calc(var(--w) * -0.1), 46px) scale(0.93);
+}
+.rack-pic {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.rack-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.rack-pic .gear-pic {
+  height: 92%;
+}
+.rack-name,
+.rack-price {
+  position: absolute;
+  bottom: 14px;
+  white-space: nowrap;
+  transition: transform 0.55s var(--out);
+}
+.rack-name {
+  left: 16px;
+  transform-origin: 0 100%;
+  transform: scale(var(--small));
+  line-height: 1.1;
+  letter-spacing: -0.06em;
+}
+.rack-price {
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 28px;
+  transform-origin: 100% 100%;
+  transform: scale(0.76);
+}
+.on .rack-name,
+.on .rack-price {
+  transform: none;
+}
+.rack-info {
+  padding: 14px 16px 0;
+  color: var(--ink);
+  pointer-events: none;
+  animation: info-in 0.4s linear 0.18s both;
+}
+@keyframes info-in {
+  from {
+    opacity: 0;
+  }
+}
+.rack-info p {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.rack-info dl {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-  padding: 0 var(--pad);
 }
-.shop-stats dt {
+.rack-info dt {
   font-size: 13px;
   font-weight: 700;
 }
-.shop-stats dd {
-  height: 6px;
+.rack-info dd {
+  height: 7px;
   margin-top: 4px;
-  background: linear-gradient(var(--ink), var(--ink)) 0 0 / calc(var(--v) * 100%) 100% no-repeat var(--off);
-  transition: background-size 0.2s var(--ease-out);
+  background: rgba(6, 6, 7, 0.14);
 }
-/* White: you can buy it now. Bare: not enough money. Ticked: yours. Black: the one on show. */
-.tiles {
-  display: grid;
-  gap: 2px;
-  margin-top: 2px;
-}
-.shop-stats + .tiles {
-  margin-top: 14px;
-}
-.guns-grid,
-.gear-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
-.tile {
-  display: grid;
-  grid-template-rows: 32px auto auto;
-  justify-items: center;
-  align-items: center;
-  gap: 1px;
-  width: 100%;
-  min-height: 74px;
-  padding: 5px 4px 6px;
-  border: 0;
-  background: #fff;
-}
-.tile img {
-  width: 100%;
-  height: 31px;
-  object-fit: contain;
-  filter: grayscale(1);
-}
-.tile .gear-pic {
-  height: 31px;
-}
-.tile-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.15;
-}
-.tile-price {
-  display: inline-flex;
-  align-items: center;
-  font-size: 15px;
-}
-.tile.is-short {
-  background: rgba(255, 255, 255, 0.22);
-}
-.tile.is-short img,
-.tile.is-short .gear-pic {
-  opacity: 0.45;
-}
-.tile.is-short .tile-price {
-  font-weight: 500;
-}
-.tile.on {
+.rack-info dd::before {
+  content: "";
+  display: block;
+  height: 100%;
   background: var(--ink);
-  color: #fff;
+  transform: scaleX(var(--v));
+  transform-origin: 0 50%;
+  animation: bar-in 0.6s var(--out) 0.2s backwards;
 }
-.tile.on img,
-.tile.on .gear-pic {
-  opacity: 1;
-  filter: brightness(0) invert(1);
+@keyframes bar-in {
+  from {
+    transform: scaleX(0);
+  }
 }
-
 .shop-foot {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: stretch;
-  padding-bottom: var(--safe-bottom);
-  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% var(--safe-bottom) no-repeat;
+  grid-template-columns: minmax(0, 1fr) 122px;
+  flex: none;
+  height: calc(84px + var(--safe-bottom));
+  animation: from-below 0.55s var(--out) 0.15s both;
 }
-.shop-foot .btn {
-  min-height: 72px;
-  padding: 8px 16px;
+.shop-foot button {
+  padding: 0 14px var(--safe-bottom);
+  border: 0;
+  overflow: hidden;
+  font-weight: 900;
+  letter-spacing: -0.05em;
 }
-.shop-foot .btn.go:not(:disabled) {
+.shop-buy {
+  background: var(--ink);
+  color: #fff;
+  font-size: min(7vw, 30px);
+}
+.shop-buy:disabled {
+  color: var(--dim);
+  font-size: 22px;
+}
+.shop-done {
   background: #fff;
   color: var(--ink);
+  font-size: 26px;
 }
-.shop-foot .btn.primary {
+.shop-done:disabled {
+  color: #4b4d54;
   font-size: 20px;
 }
-.shop-note {
-  grid-column: 1 / -1;
-  min-height: 34px;
-  padding: 6px var(--pad) 8px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.shop-wallet {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0 16px 0 var(--pad);
-  font-size: 13px;
-  font-weight: 700;
-}
-.shop-wallet b {
-  font-size: 26px;
+.shop-done small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 /* ---- first tap ---- */
@@ -1180,45 +1331,51 @@
   position: absolute;
   z-index: 20;
   inset: 0;
-  overflow: auto;
-  background: var(--bg);
-  color: var(--fg);
-}
-.arm-body {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 520px;
-  min-height: 100%;
-  margin: 0 auto;
-  padding: calc(var(--safe-top) + 20px) 0 0;
-}
-.arm-body h1 {
-  padding: 0 20px;
-  font-size: min(14.5vw, 76px);
-  letter-spacing: -0.06em;
+  overflow: hidden;
+  background: var(--tc);
 }
 .arm-who {
-  align-self: center;
-  width: min(92vw, 40svh, 400px);
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  height: min(100% - 60px, 100vw * 2.165);
+  transform: translateX(-50%);
+  animation: loom 0.95s var(--out) 0.25s both;
 }
-.arm-text {
-  flex: 1;
+.arm-body {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  background: #fff;
-  font-size: 15px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding-top: calc(var(--safe-top) + 16px);
+}
+.arm-body h1 {
+  flex: 1;
+  padding: 0 16px;
+  font-size: min(14vw, 80px);
+  letter-spacing: -0.07em;
+  animation: from-left 0.6s var(--out) 0.35s both;
+}
+.arm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  background: var(--ink);
+  font-size: 14px;
+  animation: from-below 0.6s var(--out) 0.3s both;
 }
 .arm-text > p {
   font-weight: 700;
-  font-size: 17px;
+  font-size: 16px;
 }
 .arm-text ul {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  color: var(--dim);
 }
 .arm-text li {
   display: flex;
@@ -1228,11 +1385,19 @@
   flex: none;
 }
 .arm-text .arm-error {
-  color: #c41500;
+  color: #ff6a55;
 }
-.arm-body .btn {
+.arm-go {
   flex: none;
-  padding-bottom: calc(var(--safe-bottom) + 10px);
+  height: calc(84px + var(--safe-bottom));
+  padding: 0 0 var(--safe-bottom);
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 34px;
+  letter-spacing: -0.05em;
+  animation: from-below 0.6s var(--out) 0.4s both;
 }
 
 .debug-panel {
@@ -1242,22 +1407,8 @@
   top: 50%;
   margin: 0;
   padding: 6px 8px;
-  background: rgba(8, 8, 10, 0.85);
+  background: rgba(6, 6, 7, 0.85);
   font: 11px/1.4 ui-monospace, monospace;
   pointer-events: none;
 }
 
-@media (max-height: 700px) {
-  .shop-show {
-    min-height: 146px;
-  }
-  .shop-name h2 {
-    font-size: 34px;
-  }
-  .shop-body {
-    padding-top: 10px;
-  }
-  .tile {
-    min-height: 68px;
-  }
-}

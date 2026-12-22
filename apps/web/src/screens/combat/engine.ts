@@ -47,6 +47,10 @@ import { TargetMarks, drawTags } from "./targets.js";
 const OVERSCAN = 1.12;
 /** Room for a hand that shakes and a box that lags, in frame heights (about 5 cm at 10 m); pellets spread out. */
 const AIM_TOLERANCE = { bullet: 0.004, pellets: 0.008 };
+/** The street opens up first (ui/iris); the AI waits this long, unless a shot needs it. */
+const OPENING_MS = 700;
+/** Looks taken while shopping. */
+const WARM_UP_LOOKS = 3;
 /** From this far into the scope the gun is out of view and the scope picture takes over. */
 const SCOPE_AT = 0.92;
 /**
@@ -139,6 +143,9 @@ export class CombatEngine {
   readonly sensors = new GeoSensors();
   battery: BatteryStatus | null = null;
   gun: Viewmodel | null = null;
+  private shopLooks = 0;
+  /** When the round started, for `OPENING_MS`. */
+  private liveSince = 0;
   rules: EngineRules = { live: false, dead: false, tagMode: false, shopping: false, tagLabel: () => null };
 
   private readonly aim = new AimModel();
@@ -222,13 +229,15 @@ export class CombatEngine {
   }
 
   /** The 3D gun. A phone without WebGL plays on without it. */
-  async loadGun(team: number): Promise<void> {
+  async loadGun(): Promise<void> {
     try {
       const { Viewmodel } = await import("../../fx/viewmodel.js");
       if (this.stopped) return;
-      this.gun = new Viewmodel(this.el.gun, team);
+      this.gun = new Viewmodel(this.el.gun);
       this.gun.setRatio(GUN_RATIOS[this.pace.step]!);
       this.gun.equip(this.weapon);
+      this.gun.hidden = true;
+      this.gun.frame(0, performance.now()); // its shaders, before the first tap
     } catch (e) {
       console.warn("gun view unavailable", e);
     }
@@ -368,6 +377,7 @@ export class CombatEngine {
   private frame(dt: number, now: number): void {
     const { rules, gun } = this;
     const w = WEAPONS[this.weapon];
+    if (!rules.live) this.liveSince = now;
     if (!rules.live || rules.dead) {
       this.clock.stop();
       if (this.aim.aiming) this.setAds(false);
@@ -408,7 +418,7 @@ export class CombatEngine {
   /** A phone that cannot draw smoothly gets a coarser gun before it gets a jerky picture. */
   private keepPace(dt: number): void {
     const { pace } = this;
-    if (dt > 250) return; // the tab was away
+    if (dt > 250 || !this.rules.live) return; // the tab was away, or the gun is not on the screen
     pace.ms += 0.03 * (dt - pace.ms);
     if (++pace.frames < 120 || pace.ms < SLOW_FRAME_MS || pace.step >= GUN_RATIOS.length - 1) return;
     pace.frames = 0;
@@ -446,7 +456,11 @@ export class CombatEngine {
       threaded: kit.threaded,
       engaged: this.aim.aiming || now - this.lastShotAt < ENGAGED_MS,
     });
+    // Behind the shop nobody is aimed at: a few looks to warm the AI up, then the phone belongs to the shop.
+    if (rules.shopping && this.shopLooks >= WARM_UP_LOOKS) return;
     if (now - this.lastVision < (this.hurry ? HURRY_MS : 1000 / target - 2)) return;
+    if (rules.live && !this.hurry && now - this.liveSince < OPENING_MS) return;
+    this.shopLooks = rules.shopping ? this.shopLooks + 1 : 0;
     this.lastVision = now;
     this.looking = true;
     this.hurry = false;

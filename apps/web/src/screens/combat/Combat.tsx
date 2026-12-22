@@ -1,5 +1,5 @@
 import { MAX_HP, type Kill, type PublicPlayer, type WeaponId } from "@shot-me/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CameraStartError } from "../../camera/camera.js";
 import { Particles } from "../../fx/particles.js";
 import type { Arsenal } from "../../game/arsenal.js";
@@ -13,7 +13,9 @@ import { compassPoint } from "../../sensors/heading.js";
 import { useTimeLeft } from "../../ui/Countdown.js";
 import { enterGameFullscreen, exitGameFullscreen } from "../../ui/fullscreen.js";
 import { IconShield, IconWarn } from "../../ui/Icons.js";
-import { facePicture, portrait } from "../../ui/masks.js";
+import { iris } from "../../ui/iris.js";
+import { bust, towering } from "../../ui/masks.js";
+import { Swap } from "../../ui/Roll.js";
 import { Announcer, type Announcement } from "./Announcer.js";
 import { Controls } from "./Controls.js";
 import { CombatEngine, NO_AIM, type Aim } from "./engine.js";
@@ -26,8 +28,10 @@ import "./combat.css";
 const t = vi.combat;
 /** `?debug=1`: a corner panel with the vision budget and the server's last answer (field tuning). */
 const DEBUG = new URLSearchParams(location.search).has("debug");
+/** The first screen has come in by then. */
+const GUN_AFTER_MS = 1300;
 const GEO_SEND_MS = 1000;
-const TEAM_COLOR = { red: 0xff3b3b, blue: 0x17b4ff } as const;
+const TEAM_COLOR = { red: "#ff2408", blue: "#0f5cff" } as const;
 const LOW_HP = MAX_HP * 0.3;
 /** Guns with a sight that magnifies nothing: aiming hides the crosshair, the sight's own dot takes over. */
 const IRON_SIGHTS: readonly WeaponId[] = ["pistol", "machine-pistol", "magnum", "shotgun"];
@@ -92,7 +96,6 @@ export function Combat({ game }: { game: Game }) {
   const [phase, setPhase] = useState<Phase>("arm");
   const [error, setError] = useState("");
   const [aiReady, setAiReady] = useState(false);
-  const [gunReady, setGunReady] = useState(false);
   const [weapon, setWeapon] = useState<WeaponId>("pistol");
   const [arsenal, setArsenal] = useState<Arsenal>({});
   const [aim, setAim] = useState<Aim>(NO_AIM);
@@ -170,7 +173,10 @@ export function Combat({ game }: { game: Game }) {
     );
     engineRef.current = engine;
     const awake = keepAwake();
+    // Building the gun holds the page up for a moment: do it while the player reads the first screen.
+    const gunTimer = window.setTimeout(() => void engine.loadGun(), GUN_AFTER_MS);
     return () => {
+      window.clearTimeout(gunTimer);
       awake();
       engine.stop();
       engineRef.current = null;
@@ -212,7 +218,6 @@ export function Combat({ game }: { game: Game }) {
       await engine.openCamera();
       engine.startLoop();
       setPhase("ready"); // shopping can start while the AI is still loading
-      void engine.loadGun(TEAM_COLOR[me.teamId]).then(() => setGunReady(engine.gun !== null));
       await engine.loadAi();
       setAiReady(true);
     } catch (e) {
@@ -301,7 +306,7 @@ export function Combat({ game }: { game: Game }) {
         });
         if (kill.killerId === meId) {
           const c = centre();
-          fx.current?.kill(c.x, c.y, victim?.teamId === "red" ? "#ff2408" : "#0f5cff");
+          fx.current?.kill(c.x, c.y, TEAM_COLOR[victim?.teamId ?? "blue"]);
           const chain = kill.multiKill > 1 ? (t.chain[kill.multiKill] ?? t.chainMore(kill.multiKill)) : null;
           announce({
             title: chain ?? (kill.headshot ? t.headshot : t.killed(name)),
@@ -313,7 +318,8 @@ export function Combat({ game }: { game: Game }) {
             ],
             reward: kill.reward,
             level: Math.min(kill.multiKill, 4),
-            victim: victim ? facePicture(victim.mask, victim.teamId) : null,
+            victim: victim ? bust(victim.mask, victim.teamId) : null,
+            team: victim?.teamId ?? "blue",
           });
           window.setTimeout(() => sfx.kill(kill.headshot, kill.multiKill), 90);
           buzz([30, 40, 80]);
@@ -355,6 +361,13 @@ export function Combat({ game }: { game: Game }) {
     }
   }, [state, round, armed, me.teamId]);
 
+  // The shop's wall of colour opens like the end of a barrel, and behind it is the street.
+  const wasShopping = useRef(shopping);
+  useLayoutEffect(() => {
+    if (wasShopping.current && !shopping && armed) void iris.open(TEAM_COLOR[me.teamId], 900);
+    wasShopping.current = shopping;
+  }, [shopping, armed, me.teamId]);
+
   const low = live && !dead && hp <= LOW_HP;
   useEffect(() => {
     if (!low) return;
@@ -379,7 +392,7 @@ export function Combat({ game }: { game: Game }) {
   const playing = live && !dead;
 
   return (
-    <div className={`combat tc-${me.teamId} is-${state} ${dead ? "is-dead" : ""} ${low ? "is-low" : ""}`}>
+    <div className={`combat tc-${me.teamId} is-${state} ${dead ? "is-dead" : ""} ${low ? "is-low" : ""} ${snap.round === 1 ? "is-first" : ""}`}>
       <div className="cb-view" ref={view}>
         <video ref={video} className="cb-video" playsInline muted />
         <div ref={marks} className="cb-layer cb-marks" />
@@ -493,16 +506,14 @@ export function Combat({ game }: { game: Game }) {
           me={me}
           loadout={game.loadout}
           aiReady={aiReady}
-          live3d={gunReady}
-          onShow={(id) => engineRef.current?.gun?.show(id)}
         />
       )}
 
       {(phase === "arm" || phase === "error" || (phase === "starting" && !shopping)) && (
         <div className="arm">
+          <img className="arm-who" src={towering(me.mask, me.teamId)} alt="" />
           <div className="arm-body">
             <h1 className="display">{t.armTitle(vi.masks[me.mask])}</h1>
-            <img className="arm-who" src={portrait(me.mask, me.teamId)} alt="" />
             <div className="arm-text">
               <p>{t.armHint}</p>
               <ul>
@@ -515,8 +526,8 @@ export function Combat({ game }: { game: Game }) {
               </ul>
               {phase === "error" && <p className="arm-error">{error}</p>}
             </div>
-            <button className="btn primary big" disabled={phase === "starting"} onClick={() => void arm()}>
-              {phase === "starting" ? t.arming : t.armButton}
+            <button className="arm-go" disabled={phase === "starting"} onClick={() => void arm()}>
+              <Swap text={phase === "starting" ? t.arming : t.armButton} />
             </button>
           </div>
         </div>
@@ -533,7 +544,7 @@ const isDecider = (scores: { red: number; blue: number }, toWin: number) =>
 function GoSplash({ round, matchPoint }: { round: number; matchPoint: boolean }) {
   const [shown, setShown] = useState(true);
   useEffect(() => {
-    const id = window.setTimeout(() => setShown(false), 1500);
+    const id = window.setTimeout(() => setShown(false), 1700);
     return () => window.clearTimeout(id);
   }, []);
   if (!shown) return null;

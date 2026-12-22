@@ -1,60 +1,56 @@
 /* ============================================================================================
    Shot Me — design system.
-   Cool because there is so little of it: grey, black, white, and the two team colours, which appear
-   only on things that belong to a team (and on the way in, the red of the join button). Flat blocks
-   edge to edge, one very heavy typeface, nothing slanted, glossy or glowing. The players
-   (ui/masks.tsx, tools/key-art) are the only pictures and stand on plain grey.
-   Menus are light. Everything drawn over the camera is dark: `.combat`, `.scanner`, `.lab`.
+   Whole screens flooded with a team's colour; on them only black, white and very heavy type.
+   Players and guns are black, a helmet has its team's colour. No boxes, no outlines, no gloss.
+   One shape comes back everywhere: the white ring of the muzzle. It is the O of the name, the way
+   from screen to screen (ui/iris.ts), the fire button and the respawn clock.
+   Things move like one film: always forward, only by transform and opacity (ui/motion.ts).
    Played outdoors in the sun, on a phone, while moving: big type, strong contrast.
    ============================================================================================ */
 
 :root {
-  --ink: #08080a;
-  --grey: #b4b8c0; /* also in tools/key-art/pack.py, index.html, vite.config.ts */
+  --ink: #060607;
+  --grey: #b4b8c0;
   --white: #fff;
-  --red: #ff2408;
-  --red-plate: #e51d04; /* a little deeper: white text on it */
+  --red: #ff2408; /* also in tools/key-art, index.html, vite.config.ts */
   --blue: #0f5cff;
+  --red-plate: #e51d04; /* a little deeper: small white text on it */
 
   --font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The same curves as EASE in ui/motion.ts. */
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --in: cubic-bezier(0.7, 0, 0.84, 0);
+  --back: cubic-bezier(0.34, 1.5, 0.5, 1);
 
-  --pad: max(16px, env(safe-area-inset-left));
+  --pad: max(18px, env(safe-area-inset-left));
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* What the colours are for. A light surface inside a dark one switches back. */
-:root,
-.shop,
-.shop-floor,
-.arm,
-.sheet {
-  color-scheme: light;
-  --bg: var(--grey);
-  --fg: var(--ink);
-  --dim: #36383e;
-  --panel: var(--white);
-  --line: rgba(8, 8, 10, 0.2);
-  --act: var(--ink);
-  --act-fg: var(--white);
-  --off: rgba(8, 8, 10, 0.14);
-  --off-fg: rgba(8, 8, 10, 0.62);
-  color: var(--fg);
-}
-.combat,
-.scanner,
-.lab {
+/* Black or a flood of colour with white on it; a sheet is white with black on it. */
+:root {
   color-scheme: dark;
   --bg: var(--ink);
   --fg: var(--white);
-  --dim: var(--grey);
-  --panel: #26272b;
-  --line: rgba(255, 255, 255, 0.22);
+  --dim: #c3c5cb;
+  --panel: #242529;
+  --line: rgba(255, 255, 255, 0.24);
   --act: var(--white);
   --act-fg: var(--ink);
   --off: #1a1b1e;
-  --off-fg: #8d9098;
+  --off-fg: #92959d;
+}
+.sheet,
+.update-banner {
+  color-scheme: light;
+  --bg: var(--white);
+  --fg: var(--ink);
+  --dim: #46484e;
+  --panel: #e9eaed;
+  --act: var(--ink);
+  --act-fg: var(--white);
+  --off: #dcdde1;
+  --off-fg: #6b6d74;
   color: var(--fg);
 }
 
@@ -105,12 +101,20 @@ ol {
 }
 :focus-visible {
   outline: 3px solid var(--fg);
-  outline-offset: 2px;
+  outline-offset: -3px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Team colour scope. */
 .tc-red {
-  --tc: var(--red-plate);
+  --tc: var(--red);
 }
 .tc-blue {
   --tc: var(--blue);
@@ -136,13 +140,105 @@ ol {
   font-size: 13px;
   color: var(--dim);
 }
-.wordmark {
-  display: block;
+
+/* ---- things that move ------------------------------------------------------------------------- */
+
+.iris {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
   width: 100%;
-  fill: currentColor;
+  height: 100%;
 }
-.wordmark .cut {
-  fill: var(--bg);
+.iris[hidden] {
+  display: none;
+}
+/* Only seen when the server takes its time: it lies under the ring until the black has covered everything. */
+.iris-wait {
+  position: fixed;
+  z-index: 81;
+  left: 0;
+  right: 0;
+  top: 46%;
+  text-align: center;
+  font-weight: 900;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+  opacity: 0;
+}
+.iris:not([hidden]) + .iris-wait {
+  animation: wait 0.3s linear 1.6s both;
+}
+@keyframes wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.roll {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.roll-digit {
+  display: inline-block;
+  height: 1em;
+  line-height: 1;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 0.04em;
+  vertical-align: bottom;
+}
+.roll-digit > span {
+  display: block;
+  transition: transform 0.55s var(--out);
+}
+.roll-digit > span > span {
+  display: block;
+  height: 1em;
+}
+.swap {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  padding-block: 0.12em; /* room for Vietnamese marks */
+  margin-block: -0.12em;
+  vertical-align: bottom;
+}
+.swap-in,
+.swap-out {
+  display: block;
+  white-space: nowrap;
+}
+.swap-out {
+  position: absolute;
+  inset: 0.12em 0 auto;
+  text-align: center;
+  animation: swap-out 0.42s var(--out) both;
+}
+.swap-in {
+  animation: swap-in 0.42s var(--out) both;
+}
+@keyframes swap-in {
+  from {
+    transform: translateY(125%);
+  }
+}
+@keyframes swap-out {
+  to {
+    transform: translateY(-125%);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(110%);
+  }
 }
 
 /* ---- buttons -------------------------------------------------------------------------------- */
@@ -166,8 +262,17 @@ ol {
   user-select: none;
   -webkit-user-select: none;
 }
-.btn:active:not(:disabled) {
-  opacity: 0.75;
+/* A press answers at once, by itself, also while the page is busy. */
+.btn,
+.icon-btn,
+.bare-btn {
+  transition: transform 0.3s var(--back);
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.bare-btn:active {
+  transform: scale(0.94);
+  transition-duration: 0.05s;
 }
 .btn:disabled {
   background: var(--off);
@@ -180,8 +285,9 @@ ol {
   color: var(--act-fg);
 }
 .btn.big {
-  min-height: 72px;
-  font-size: 24px;
+  min-height: 84px;
+  font-size: 28px;
+  letter-spacing: -0.05em;
 }
 .btn.small {
   min-height: 48px;
@@ -207,12 +313,25 @@ ol {
   background: var(--panel);
   color: var(--fg);
 }
-.icon-btn:active {
-  opacity: 0.75;
-}
 .icon-btn:disabled {
   background: var(--off);
   color: var(--off-fg);
+}
+/* Words and icons straight on the colour. */
+.bare-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 .link {
   color: var(--fg);
@@ -253,7 +372,6 @@ ol {
   width: 44px;
   height: 44px;
   overflow: hidden;
-  background: #fff;
 }
 .face img {
   display: block;
@@ -269,12 +387,26 @@ ol {
 }
 .lineup img {
   flex: none;
-  width: min(47vw, 230px);
-  margin: 0 min(-11vw, -54px);
+  width: min(62vw, 330px);
+  margin: 0 min(-16vw, -80px);
+  animation: stand-up 0.7s var(--out) both;
 }
 .lineup .first {
   z-index: 1;
-  width: min(54vw, 264px);
+  width: min(74vw, 390px);
+}
+.lineup.of-1 .first {
+  width: min(96vw, 470px);
+}
+.lineup.of-3 img,
+.lineup.of-4 img {
+  width: min(54vw, 290px);
+  margin: 0 min(-15.5vw, -78px);
+}
+@keyframes stand-up {
+  from {
+    transform: translateY(105%);
+  }
 }
 .net-pill {
   display: inline-flex;
@@ -313,7 +445,7 @@ ol {
   font-weight: 700;
   font-size: 16px;
   text-align: center;
-  animation: drop 0.2s var(--ease-out);
+  animation: drop 0.35s var(--out);
 }
 .toast.info {
   background: var(--ink);
@@ -331,28 +463,38 @@ ol {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(8, 8, 10, 0.6);
+  background: rgba(6, 6, 7, 0.62);
+}
+.sheet fieldset {
+  display: contents;
 }
 .sheet {
-  --panel: var(--grey);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   width: 100%;
   max-width: 520px;
   max-height: 92%;
   overflow: auto;
-  padding: 28px 20px calc(var(--safe-bottom) + 20px);
+  padding: 28px 20px calc(var(--safe-bottom) + 0px);
   background: #fff;
-  animation: sheet 0.25s var(--ease-out);
+  animation: sheet 0.45s var(--out);
 }
 @keyframes sheet {
   from {
     transform: translateY(100%);
   }
 }
+.sheet > .btn {
+  flex: none;
+  margin: 0 -20px;
+}
+.sheet > .btn:last-child {
+  padding-bottom: calc(var(--safe-bottom) + 10px);
+}
 .sheet-title {
-  font-size: 40px;
+  font-size: 52px;
+  letter-spacing: -0.06em;
 }
 
 .update-banner {
@@ -411,6 +553,8 @@ ol {
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }

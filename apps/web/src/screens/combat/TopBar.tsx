@@ -11,17 +11,6 @@ import { useTimeLeft } from "../../ui/Countdown.js";
 const t = vi.combat;
 const TEAMS: readonly TeamId[] = ["red", "blue"];
 
-/** Rounds won, as filled bars. */
-export function RoundPips({ won, of }: { won: number; of: number }) {
-  return (
-    <span className="pips" role="img" aria-label={vi.round.pips(won, of)}>
-      {Array.from({ length: of }, (_, i) => (
-        <i key={i} className={i < won ? "on" : ""} />
-      ))}
-    </span>
-  );
-}
-
 function Clock({ game }: { game: Game }) {
   const snap = game.snapshot!;
   const live = snap.state === "live";
@@ -41,10 +30,9 @@ export function TopBar({ game, meId }: { game: Game; meId: string }) {
     const mine = snap.players.find((p) => p.playerId === meId)?.teamId === team;
     return (
       <div className={`tb-team tc-${team} ${mine ? "mine" : ""}`}>
-        <div className="tb-plate">
-          <b className="display">{snap.scores[team]}</b>
-          <RoundPips won={snap.scores[team]} of={snap.settings.roundsToWin} />
-        </div>
+        <b className="tb-score display" aria-label={vi.round.pips(snap.scores[team], snap.settings.roundsToWin)}>
+          {snap.scores[team]}
+        </b>
         <ul className="tb-players">
           {snap.players
             .filter((p) => p.teamId === team && p.status !== "left")

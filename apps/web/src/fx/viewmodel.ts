@@ -90,7 +90,6 @@ export class Viewmodel {
   private readonly camera = new THREE.PerspectiveCamera(48, 1, 0.01, 10);
   private readonly rig = new THREE.Group();
   private readonly guns = new Map<WeaponId, GunModel>();
-  private readonly heights = new Map<GunModel, { height: number; middle: number }>();
   private readonly flash: THREE.Mesh;
   private readonly flashLight = new THREE.PointLight(0xffb45a, 0, 3, 1.6);
   private readonly cases: THREE.Mesh[] = [];
@@ -103,12 +102,10 @@ export class Viewmodel {
   private readonly watchSize = new ResizeObserver(() => (this.resized = true));
 
   private weapon: WeaponId | null = null;
-  private showcase: WeaponId | null = null;
   private drawAt = -Infinity;
   private shotAt = -Infinity;
   private flashUntil = 0;
   private skipped = false;
-  private spinAt = 0;
   private readonly push = new Spring(260, 24);
   private readonly climb = new Spring(210, 20);
   private readonly roll = new Spring(180, 16);
@@ -118,11 +115,10 @@ export class Viewmodel {
   /** Read every frame. */
   state: ViewState = { ads: 0, reload: null };
   hidden = false;
+  private warmed: WeaponId | null = null;
+  private empty = false;
 
-  constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly team: number,
-  ) {
+  constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = gunRenderer(canvas);
     this.setRatio(1.5);
     this.watchSize.observe(canvas);
@@ -170,7 +166,7 @@ export class Viewmodel {
   private gun(id: WeaponId): GunModel {
     let g = this.guns.get(id);
     if (!g) {
-      g = buildGun(id, gunMaterials(id, this.team));
+      g = buildGun(id, gunMaterials());
       g.root.visible = false;
       this.rig.add(g.root);
       this.guns.set(id, g);
@@ -184,15 +180,6 @@ export class Viewmodel {
     this.gun(id);
     this.drawAt = performance.now();
     this.shotAt = -Infinity;
-  }
-
-  /** Shop: turns one gun slowly in the upper part of the screen instead of holding it. Null = back in the hands. */
-  show(id: WeaponId | null): void {
-    if (this.showcase === id) return;
-    if (this.showcase && !id) this.drawAt = performance.now();
-    this.showcase = id;
-    this.spinAt = performance.now();
-    if (id) this.gun(id);
   }
 
   /** Phone rotation rate in degrees per second: the gun lags a little behind quick turns. */
@@ -269,6 +256,25 @@ export class Viewmodel {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Draws the gun and everything a shot throws out once, wherever they are, so that no shader is missing later. */
+  private warmUp(): void {
+    this.warmed = this.weapon;
+    this.empty = false;
+    if (!this.weapon) return;
+    this.resize();
+    const extras = [this.flash, this.cases[0]!, this.puffs[0]!].filter((o) => !o.visible);
+    const culled: THREE.Object3D[] = [];
+    for (const [id, g] of this.guns) g.root.visible = id === this.weapon;
+    for (const o of extras) o.visible = true;
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) culled.push(o);
+      o.frustumCulled = false;
+    });
+    this.renderer.render(this.scene, this.camera);
+    for (const o of culled) o.frustumCulled = true;
+    for (const o of extras) o.visible = false;
+  }
+
   frame(dtMs: number, now: number): void {
     const dt = Math.min(dtMs, 100) / 1000;
     this.push.step(dt);
@@ -283,53 +289,16 @@ export class Viewmodel {
     this.skipped = !busy && !this.skipped;
     if (this.skipped) return;
 
+    // Out of sight: draw a new gun once so its shaders are ready, then an empty picture, then nothing.
+    if (this.hidden && this.warmed !== this.weapon) this.warmUp();
+    if (this.hidden && this.empty) return;
+    this.empty = this.hidden;
     this.resize();
-    const shown = this.showcase ?? (this.hidden ? null : this.weapon);
+    const shown = this.empty ? null : this.weapon;
     for (const [id, g] of this.guns) g.root.visible = id === shown;
-    if (this.showcase) this.poseShowcase(this.gun(this.showcase), now);
-    else if (shown) this.poseHeld(shown, this.gun(shown), now);
+    if (shown) this.poseHeld(shown, this.gun(shown), now);
     this.stepParticles(busy ? dt : dt * 2);
     this.renderer.render(this.scene, this.camera);
-  }
-
-  /** Height of the gun without the hands, and how high its middle is. */
-  private uprightOf(g: GunModel): { height: number; middle: number } {
-    const known = this.heights.get(g);
-    if (known !== undefined) return known;
-    const box = new THREE.Box3();
-    g.root.updateMatrixWorld(true);
-    const inverse = g.root.matrixWorld.clone().invert();
-    g.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === g.leftHand || p === g.rightHand) return;
-      box.union(new THREE.Box3().setFromObject(o).applyMatrix4(inverse));
-    });
-    const upright = { height: box.max.y - box.min.y, middle: (box.max.y + box.min.y) / 2 };
-    this.heights.set(g, upright);
-    return upright;
-  }
-
-  private poseShowcase(g: GunModel, now: number): void {
-    g.leftHand.visible = g.rightHand.visible = false;
-    this.flash.visible = false;
-    this.flashLight.intensity = 0;
-    const t = (now - this.spinAt) / 1000;
-    const enter = smooth(clamp01(t / 0.45));
-    const root = g.root;
-    if (!this.heights.has(g)) root.rotation.set(0, 0, 0);
-    // Fill about 86 % of the width with the gun side-on, in the upper third.
-    const halfW = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    // Short guns are tall for their length: they may take up to 11 % of the height.
-    const { height, middle } = this.uprightOf(g);
-    const dist = Math.max(g.length / (2 * halfW * 0.86), height / (2 * tan * 0.11));
-    const halfH = tan * dist;
-    const yaw = -Math.PI / 2 + 0.22 + Math.sin(t * 0.7) * 0.28 + (1 - enter) * 1.4;
-    root.rotation.set(0.1 + Math.sin(t * 0.9) * 0.04, yaw, 0, "XYZ");
-    // Turn around the middle of the gun, not around the trigger.
-    const mid = new THREE.Vector3(0, middle, g.length / 2 + g.muzzle.z).applyEuler(root.rotation);
-    root.position.set(-mid.x + (1 - enter) * 0.3, -mid.y + halfH * 0.655, -dist - mid.z);
-    for (const p of [g.slide, g.bolt, g.pump, g.mag, g.cylinder]) p?.position.copy(p.userData.home as THREE.Vector3);
   }
 
   private poseHeld(id: WeaponId, g: GunModel, now: number): void {

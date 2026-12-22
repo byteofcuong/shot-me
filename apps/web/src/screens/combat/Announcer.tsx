@@ -1,3 +1,4 @@
+import type { TeamId } from "@shot-me/shared";
 import type { CSSProperties } from "react";
 import { money } from "../../ui/format.js";
 
@@ -11,30 +12,28 @@ export interface Announcement {
   level: number;
   /** Helmet of the player who fell. */
   victim: string | null;
+  /** The loser's team: the plate has its colour. */
+  team: TeamId;
 }
 
-/** The plate that slams in after a kill. */
+/** A block of colour sweeps across after a kill, with who fell on it, and sweeps out again. */
 export function Announcer({ card }: { card: Announcement | undefined }) {
   if (!card) return null;
   return (
-    <>
-      <div key={`flare-${card.id}`} className={`kill-flare level-${card.level}`} />
-      <div key={card.id} className={`kill-card level-${card.level}`} role="status">
-        {card.victim && <img className="kill-victim" src={card.victim} alt="" />}
-        <div className="kill-plate">
-          {/* Long names shrink instead of being cut: the heavy face is about 0.6em wide per letter. */}
-          <b className="display" style={{ "--fit": `${(100 - 12) / (card.title.length * 0.6)}vw` } as CSSProperties}>
-            {card.title}
-          </b>
-        </div>
-        <div className="kill-line">
-          {card.sub && <span>{card.sub}</span>}
-          {card.tags.map((x) => (
-            <em key={x}>{x}</em>
-          ))}
-          <strong className="display">+{money(card.reward)}</strong>
-        </div>
+    <div key={card.id} className={`kill-card level-${card.level} tc-${card.team}`} role="status">
+      <div className="kill-sweep" />
+      {card.victim && <img className="kill-victim" src={card.victim} alt="" />}
+      <div className="kill-words">
+        {/* Long names shrink instead of being cut: the heavy face is about 0.6em wide per letter. */}
+        <b className="display" style={{ "--fit": `${62 / (card.title.length * 0.58)}vw` } as CSSProperties}>
+          <span>{card.title}</span>
+        </b>
+        <p>
+          <span>
+            {[card.sub, ...card.tags].filter(Boolean).join(", ")} <strong>+{money(card.reward)}</strong>
+          </span>
+        </p>
       </div>
-    </>
+    </div>
   );
 }
