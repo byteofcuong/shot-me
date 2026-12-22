@@ -27,7 +27,7 @@ for (const [name, size, scale] of OUTPUTS) {
   // Maskable: the background fills the square, the mark shrinks into the safe zone.
   const mark = scale === 1 ? svg : svg.replace('<g transform="translate(256 256)">', `<g transform="translate(256 256) scale(${scale})">`);
   await page.setContent(
-    `<html><body style="margin:0;background:#04060a">${mark.replace("<svg ", `<svg width="${size}" height="${size}" `)}</body></html>`,
+    `<html><body style="margin:0;background:#ffc61a">${mark.replace("<svg ", `<svg width="${size}" height="${size}" `)}</body></html>`,
   );
   await page.screenshot({ path: join(dir, name), clip: { x: 0, y: 0, width: size, height: size } });
   console.log("wrote", name);
