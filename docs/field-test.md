@@ -79,6 +79,9 @@ Cần 2 người, 2 điện thoại, 15 phút ở bãi trống. Thêm `?debug=1`
    - Khoảng trống cạnh cổ, dưới nách, giữa hai chân: phải là 0.
    - Trượt vô lý thì ghi lý do hiện trên màn hình.
    - Giữ cò súng `smg` hết băng: đếm thời gian, so với số đạn × 75 ms.
-4. **Cảm giác súng.** Giật có quá tay không, ngắm có đỡ hẳn không, súng có che mất mục tiêu không.
-5. **Nhịp trận.** Tiền có đủ mua súng ở hiệp 2 không, 30 giây mua đồ có thừa không.
-6. **Máy.** Sau 10 phút: có nóng không, FPS còn bao nhiêu.
+4. **Độ trễ.** Bắn từng phát vào người đứng yên, cả hai người nhìn máy mình:
+   - Người bắn: dấu trúng phải hiện ngay. Đếm số lần hiện rồi biến mất trong 20 phát, ghi lý do.
+   - Người bị bắn: máy rung sau bao lâu. Thử bằng Wi-Fi và bằng 4G.
+5. **Cảm giác súng.** Giật có quá tay không, ngắm có đỡ hẳn không, súng có che mất mục tiêu không.
+6. **Nhịp trận.** Tiền có đủ mua súng ở hiệp 2 không, 30 giây mua đồ có thừa không.
+7. **Máy.** Sau 10 phút: có nóng không, FPS còn bao nhiêu.

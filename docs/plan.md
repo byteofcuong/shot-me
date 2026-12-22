@@ -157,6 +157,16 @@ Theo phản hồi: lag, trượt vẫn trừ máu, bắn chậm, headshot nhầm
 - Giao diện "camera nhiệt": bảng màu, tranh chính (`tools/key-art`), biểu tượng và slogan mới.
 - Còn lại: đo FPS, độ nóng và độ chính xác trên điện thoại thật.
 
+## Phase 9 — Bắn là thấy ngay, thêm súng, nhân vật mới
+
+Theo phản hồi: trễ khi trúng đạn, nhân vật xấu, giao diện chưa ấn tượng, ít súng (ADR 0010):
+
+- Dấu trúng hiện ngay lúc bóp cò; server vẫn quyết định máu.
+- 200 máu, chia lại sát thương, 13 khẩu súng.
+- Mỗi người đeo một mặt nạ giấy suốt trận. Trang chủ có ống ngắm nhiệt kéo được trên tranh.
+- Sảnh thành đội hình, làm lại cửa hàng, HUD, màn bị hạ, kết quả hiệp và trận.
+- Còn lại: đo độ trễ và cảm giác từng khẩu súng trên điện thoại thật.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:
