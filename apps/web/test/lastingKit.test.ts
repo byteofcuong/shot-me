@@ -18,6 +18,7 @@ function engine(threaded = true) {
       return { persons: [person], ms: 1, model: "pose" as const, at: 0 };
     },
     embed: async () => null,
+    embedLights: async () => null,
     close: () => void (e.closed = true),
   };
   return e satisfies Engine;

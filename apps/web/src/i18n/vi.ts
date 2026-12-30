@@ -86,6 +86,7 @@ export const vi = {
     aiReady: "AI sẵn sàng",
     aiFailed: "Không nạp được AI. Tải lại trang thử nhé.",
     privacy: "Chỉ gửi dãy số mô tả ngoại hình, không gửi ảnh. Tự xoá khi trận kết thúc.",
+    outfitTip: "Máy nhận người qua màu quần áo, mũ và tóc. Mỗi người nên mặc một màu khác nhau.",
     cancelMatch: "Huỷ, về sảnh",
     confirmCancel: "Đưa cả phòng về sảnh chờ?",
     // Scanner camera view
@@ -262,8 +263,10 @@ export const vi = {
     waitHost: "Chờ chủ phòng mở ván mới",
     leave: "Rời phòng",
   },
+  lookAlike: "mặc giống nhau nên máy dễ nhầm. Một người đổi áo hoặc đội mũ rồi quét lại, hoặc chơi bằng mã dán áo.",
   errors: {
     invalid: "Thông tin không hợp lệ",
+    "too-fast": "Chậm lại một chút",
     "room-not-found": "Không tìm thấy phòng này",
     "room-full": "Phòng đã đủ 8 người",
     "team-full": "Đội này đã đủ 4 người",

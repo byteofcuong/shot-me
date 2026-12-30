@@ -11,6 +11,7 @@ import type {
   RoomSnapshot,
   ServerToClientEvents,
   ShopItemId,
+  IdentifyInput,
   ShotClaimInput,
   TeamId,
   WeaponId,
@@ -56,6 +57,8 @@ export interface Game {
   /** Sends a ShotClaim; the server answers with this weapon's magazine (only the server decides Hit). */
   fire(claim: ShotClaimInput): Promise<AmmoResult>;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
+  /** Who the server takes a person for: their playerId, null for nobody it knows, undefined when it did not answer. */
+  identify(seen: IdentifyInput): Promise<string | null | undefined>;
   /** Shop, only during `buying`. The new Loadout arrives as LoadoutChanged. */
   buyItem(itemId: ShopItemId): Promise<ActionError | null>;
   useMedkit(): Promise<ActionError | null>;
@@ -218,6 +221,10 @@ export function useGame(): Game {
         return ammoCall("ShotClaim", claim);
       },
       reload: (weaponId) => ammoCall("Reload", { weaponId }),
+      identify: async (seen) => {
+        const res = await call<"Identify", { playerId: string | null }>("Identify", seen);
+        return res.ok ? res.playerId : undefined;
+      },
       buyItem: (itemId) => simple("BuyItem", { itemId }),
       useMedkit: () => simple("UseMedkit", {}),
       sendGeoPose: (pose) => {

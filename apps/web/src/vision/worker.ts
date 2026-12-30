@@ -6,12 +6,12 @@ import type { Person } from "./types.js";
 export type VisionRequest =
   | { kind: "load"; seq: number }
   | { kind: "look"; seq: number; frame: ImageBitmap; at: number }
-  | { kind: "embed"; seq: number; person: Person };
+  | { kind: "embed"; seq: number; person: Person; lights?: boolean };
 
 export type VisionReply = { seq: number } & (
   | { kind: "loaded"; info: CoreInfo }
   | { kind: "looked"; result: LookResult }
-  | { kind: "embedded"; vector: Float32Array | null }
+  | { kind: "embedded"; vectors: Float32Array[] | null }
   | { kind: "failed"; error: string }
 );
 
@@ -31,7 +31,9 @@ async function answer(m: VisionRequest): Promise<VisionReply> {
     frame = m.frame;
     return { kind: "looked", seq: m.seq, result: core.look(frame, m.at) };
   }
-  return { kind: "embedded", seq: m.seq, vector: frame && core.embed(frame, m.person) };
+  if (!frame) return { kind: "embedded", seq: m.seq, vectors: null };
+  const vectors = m.lights ? core.embedLights(frame, m.person) : [core.embed(frame, m.person)];
+  return { kind: "embedded", seq: m.seq, vectors };
 }
 
 scope.onmessage = (e: MessageEvent<VisionRequest>) => {

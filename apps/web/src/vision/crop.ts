@@ -1,3 +1,4 @@
+import { bodyMask } from "./bodyMask.js";
 import { makeSurface, sizeOf, type Frame, type Surface } from "./surface.js";
 import type { Person, Rect } from "./types.js";
 import { legsBox, torsoBox } from "./zones.js";
@@ -9,6 +10,8 @@ export const CROP_H = 256;
 export interface Crop extends Surface {
   /** Clothing regions in crop pixel coordinates (upper torso, lower torso, legs). */
   regions: Rect[];
+  /** Which body part each 2 × 2 block of the crop shows (vision/bodyMask). */
+  mask: Uint8Array;
 }
 
 let shared: Surface | null = null;
@@ -31,5 +34,5 @@ export function cropPerson(frame: Frame, person: Person): Crop {
     regions.push({ x: 0, y: CROP_H * 0.2, w: CROP_W, h: CROP_H * 0.15 }, { x: 0, y: CROP_H * 0.35, w: CROP_W, h: CROP_H * 0.15 });
   }
   regions.push(legs ?? { x: 0, y: CROP_H * 0.55, w: CROP_W, h: CROP_H * 0.4 });
-  return { canvas, ctx, regions };
+  return { canvas, ctx, regions, mask: bodyMask(person) };
 }

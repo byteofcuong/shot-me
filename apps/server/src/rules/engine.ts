@@ -113,6 +113,8 @@ export interface Room {
    */
   embedderVersion: string | null;
   embeddingDim: number | null;
+  /** Pairs of players whose AppearanceProfiles are too alike to tell apart (LookAlike, I33). Set by the room manager, which holds the profiles (I8). */
+  lookAlikes: [string, string][];
   /** Rounds won. */
   scores: Record<TeamId, number>;
   winner: TeamId | "draw" | null;
@@ -256,6 +258,7 @@ export function createRoom(roomCode: string, nickname: string, ids: Ids, now: nu
     scanAssignments: [],
     embedderVersion: null,
     embeddingDim: null,
+    lookAlikes: [],
   };
 }
 
@@ -381,6 +384,7 @@ export function startMatch(room: Room, playerId: string): Result {
     next.scanAssignments = assignScans(active(next));
     next.embedderVersion = null;
     next.embeddingDim = null;
+    next.lookAlikes = [];
     return done(next, [stateChange(next)]);
   });
 }
@@ -529,6 +533,7 @@ function resetToLobby(room: Room): void {
   room.scanAssignments = [];
   room.embedderVersion = null;
   room.embeddingDim = null;
+  room.lookAlikes = [];
   room.players = room.players.filter((p) => p.status !== "left");
   for (const p of room.players) {
     p.status = "joined";
@@ -643,6 +648,7 @@ export function toSnapshot(room: Room, now: number): RoomSnapshot {
     phaseEndsAt: room.phaseEndsAt,
     lastRound: room.lastRound,
     scanAssignments: room.state === "scanning" ? room.scanAssignments : [],
+    lookAlikes: room.lookAlikes.filter((pair) => pair.every((id) => room.players.some((p) => p.playerId === id && p.status !== "left"))),
     scores: room.scores,
     winner: room.winner,
     serverTime: now,

@@ -59,6 +59,7 @@ const shot = (tagId: number | null, over: Partial<ShotClaim> = {}): ShotClaim =>
   t: LIVE,
   targetEmbedding: null,
   bbox: null,
+  stature: null,
   hitZone: tagId === null ? null : "torso",
   geoPose: null,
   tagId,

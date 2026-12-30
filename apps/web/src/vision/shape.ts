@@ -18,7 +18,8 @@ interface Quad {
   c: readonly [Point, Point, Point, Point];
   pad: number;
 }
-export type Solid = (Capsule | Quad) & { zone: HitZone };
+/** `limb` says which one, for reading clothes off it (vision/bodyMask). */
+export type Solid = (Capsule | Quad) & { zone: HitZone; limb?: "arm" | "thigh" | "shin" | "foot" };
 
 /** Frame width / height when a person does not carry it: a portrait phone. */
 export const PORTRAIT = 9 / 16;
@@ -45,6 +46,25 @@ const BODY = {
 
 const mid = (p: Point, q: Point): Point => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 const gap = (p: Point, q: Point): number => Math.hypot(p.x - q.x, p.y - q.y);
+
+/** Share of a standing person's height between the shoulder line and the hip line. */
+const TORSO_SHARE = 0.3;
+
+/**
+ * How tall the person would stand in the frame, in frame heights, measured on the torso: crouching, sitting or being cut
+ * off by the edge of the picture does not change it. Null unless shoulders and hips are seen (then only the box is known).
+ */
+export function statureOf(p: Person): number | null {
+  const k = p.aspect ?? PORTRAIT;
+  const at = (i: number): Point | null => {
+    const l = p.landmarks[i];
+    return l && l.visibility >= SEEN ? { x: l.x * k, y: l.y } : null;
+  };
+  const [ls, rs, lh, rh] = [at(11), at(12), at(23), at(24)];
+  // Shoulders alone will not do: seen from the side they all but coincide, and the person would seem very far away.
+  if (!ls || !rs || !lh || !rh) return null;
+  return Math.max(gap(mid(ls, rs), mid(lh, rh)), gap(ls, rs) / BODY.shoulders) / TORSO_SHARE;
+}
 
 const shapes = new WeakMap<Person, Solid[]>();
 
@@ -91,17 +111,17 @@ function fromPose(p: Person): Solid[] {
   const [hl, hr] = lh && rh ? [lh, rh] : [down(ls), down(rs)];
   out.push({ kind: "quad", zone: "torso", c: [ls, rs, hr, hl], pad: torso * BODY.torsoPad });
 
-  const limb = (i: number, j: number, r: number) => {
+  const limb = (i: number, j: number, r: number, name: Solid["limb"]) => {
     const [a, b] = [at(i), at(j)];
-    if (a && b) out.push({ kind: "capsule", zone: "limb", a, b, r: torso * r });
+    if (a && b) out.push({ kind: "capsule", zone: "limb", limb: name, a, b, r: torso * r });
   };
   for (const s of [0, 1]) {
-    limb(11 + s, 13 + s, BODY.upperArm);
-    limb(13 + s, 15 + s, BODY.forearm);
-    limb(15 + s, 19 + s, BODY.forearm); // hand
-    limb(23 + s, 25 + s, BODY.thigh);
-    limb(25 + s, 27 + s, BODY.shin);
-    limb(27 + s, 31 + s, BODY.forearm); // foot
+    limb(11 + s, 13 + s, BODY.upperArm, "arm");
+    limb(13 + s, 15 + s, BODY.forearm, "arm");
+    limb(15 + s, 19 + s, BODY.forearm, "arm"); // hand
+    limb(23 + s, 25 + s, BODY.thigh, "thigh");
+    limb(25 + s, 27 + s, BODY.shin, "shin");
+    limb(27 + s, 31 + s, BODY.forearm, "foot");
   }
   return out;
 }
@@ -151,6 +171,26 @@ function distance(s: Solid, q: Point): number {
   if (inside(s.c, q)) return 0;
   const edge = Math.min(...s.c.map((a, i) => toSegment(q, a, s.c[(i + 1) % 4]!)));
   return Math.max(0, edge - s.pad);
+}
+
+/**
+ * The solids shrunk to their inner part: `share` of a limb's thickness around its bone, a torso shrunk to `share`
+ * around its middle. Pixels there show the person and not the wall behind them, even when the pose is a little off.
+ */
+export function coresOf(p: Person, share: number): Solid[] {
+  return solidsOf(p).map((s) => {
+    if (s.kind === "capsule") return { ...s, r: s.r * share };
+    const m = centroid(s.c);
+    const c = s.c.map((q) => ({ x: m.x + (q.x - m.x) * share, y: m.y + (q.y - m.y) * share })) as unknown as Quad["c"];
+    return { ...s, c, pad: 0 };
+  });
+}
+
+/** The first of `solids` that holds the point (x already multiplied by the frame's aspect), or null. */
+export function solidAt(solids: readonly Solid[], x: number, y: number): Solid | null {
+  const q = { x, y };
+  for (const s of solids) if (s.kind === "capsule" ? toSegment(q, s.a, s.b) <= s.r : inside(s.c, q)) return s;
+  return null;
 }
 
 export interface Struck {

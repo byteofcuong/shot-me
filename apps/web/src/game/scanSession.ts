@@ -44,7 +44,10 @@ export const compactEmbedding = (v: Float32Array): number[] => Array.from(v, (x)
 
 /** Collects one AppearanceProfile: `goal` embeddings, at least `intervalMs` apart. */
 export class ScanCollector {
+  /** The AppearanceProfile so far: every look in every light. */
   readonly samples: number[][] = [];
+  /** Looks taken. */
+  taken = 0;
   private lastAt = Number.NEGATIVE_INFINITY;
 
   constructor(
@@ -53,20 +56,23 @@ export class ScanCollector {
   ) {}
 
   get done(): boolean {
-    return this.samples.length >= this.goal;
+    return this.taken >= this.goal;
   }
 
   get progress(): number {
-    return Math.min(1, this.samples.length / this.goal);
+    return Math.min(1, this.taken / this.goal);
   }
 
   wants(now: number): boolean {
     return !this.done && now - this.lastAt >= this.intervalMs;
   }
 
-  add(vector: Float32Array, now: number): void {
-    if (this.done) return;
-    this.samples.push(compactEmbedding(vector));
+  /** One look at the person: the plain view and the same in other light (`embedLights`). Counts as one sample. */
+  add(vectors: readonly Float32Array[], now: number): void {
+    // A look in which no clothes were found (all zeros) would spoil the whole profile on the server (I15).
+    if (this.done || vectors.length === 0 || vectors.some((v) => !v.some((x) => x !== 0))) return;
+    this.taken += 1;
+    for (const v of vectors) this.samples.push(compactEmbedding(v));
     this.lastAt = now;
   }
 }

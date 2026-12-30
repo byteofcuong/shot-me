@@ -4,6 +4,7 @@ import {
   visualRangeM,
   type AmmoState,
   type HitZone,
+  type IdentifyInput,
   type Loadout,
   type ShotClaimInput,
   type WeaponId,
@@ -40,8 +41,9 @@ import { TagReader } from "../../vision/tags/reader.js";
 import type { Tag } from "../../vision/tags/types.js";
 import { Timeline } from "../../vision/timeline.js";
 import type { Person, Point } from "../../vision/types.js";
+import { statureOf } from "../../vision/shape.js";
 import { coverTransform, findAimed, findNear, hitZoneAt } from "../../vision/zones.js";
-import { TargetMarks, drawTags } from "./targets.js";
+import { TargetMarks, drawTags, type MarkTag } from "./targets.js";
 
 /** The picture is always drawn a little larger than the screen, so recoil can move it without showing an edge. */
 const OVERSCAN = 1.12;
@@ -72,6 +74,12 @@ const ENGAGED_MS = 1500;
 const LEARN_MARGIN = 0.08;
 /** What the server last said about a person in view holds this long. */
 const VERDICT_MS = 4000;
+/** A name stays over somebody this long after the server last confirmed it. */
+const NAME_MS = 5000;
+/** The person near the crosshair is asked about again after this long, */
+const REASK_MS = 1500;
+/** and nobody more often than this (the server answers four times a second at most). */
+const ASK_GAP_MS = 400;
 /** Gun picture sharpness, stepped down when the phone cannot keep up. */
 const GUN_RATIOS = [1.5, 1.1, 0.8];
 const SLOW_FRAME_MS = 25;
@@ -124,6 +132,10 @@ export interface EngineHost {
   onRetract(shotId: string): void;
   serverNow(): number;
   fire(claim: ShotClaimInput): Promise<AmmoResult>;
+  /** Asks the server who a person is; undefined when it did not answer. */
+  identify(seen: IdentifyInput): Promise<string | null | undefined>;
+  /** Name and side of a player, for the mark over them. */
+  who(playerId: string): MarkTag | null;
   reload(weaponId: WeaponId): Promise<AmmoResult>;
   onArsenal(arsenal: Arsenal): void;
   onWeapon(weapon: WeaponId): void;
@@ -182,6 +194,10 @@ export class CombatEngine {
   /** Which person in view each recent shot went to, and what the server made of them. */
   private readonly aimedAt = new Map<string, number>();
   private readonly verdicts = new Map<number, { playerId: string | null; at: number }>();
+  /** `Identify`: one question at a time, when the last one went out, and when each person was last asked about. */
+  private asking = false;
+  private askedAt = -Infinity;
+  private readonly asked = new Map<number, number>();
 
   /** Size of the view: reading it from the page on every frame would force a layout each time. */
   private size = { w: 0, h: 0 };
@@ -500,7 +516,46 @@ export class CombatEngine {
     if (person?.trackId === undefined || !this.memory.wants(person.trackId, performance.now())) return;
     const v = await kit.embed(person);
     if (v) this.memory.add(person.trackId, v, performance.now());
+    this.ask(person);
   }
+
+  /**
+   * Asks the server who the person near the crosshair is, before any shot: their name goes over their head, a teammate
+   * is known as one, and the first bullet can be predicted. Only an appearance vector leaves the phone, as with a shot.
+   */
+  private ask(person: Person): void {
+    const { rules } = this;
+    const now = performance.now();
+    if (person.trackId === undefined || !person.solid || !rules.live || rules.dead || rules.tagMode) return;
+    const { trackId, bbox: b } = person;
+    if (this.asking || now - this.askedAt < ASK_GAP_MS || now - (this.asked.get(trackId) ?? -Infinity) < REASK_MS) return;
+    const vector = this.memory.get(trackId, now);
+    if (!vector) return;
+    this.asking = true;
+    this.askedAt = now;
+    if (this.asked.size > 60) this.asked.clear();
+    this.asked.set(trackId, now);
+    const tall = statureOf(person);
+    void this.host
+      .identify({
+        targetEmbedding: packEmbedding(vector),
+        bbox: { x: unit(b.x), y: unit(b.y), w: unit(b.w), h: unit(b.h) },
+        stature: tall === null ? null : Math.round(Math.min(4, Math.max(0.02, tall)) * 1e4) / 1e4,
+      })
+      .then((playerId) => {
+        // "Not sure" changes nothing: the name stays until it runs out, and a shot is still predicted. An answer that
+        // took so long that a shot has told us more in the meantime is dropped too.
+        if (!playerId || (this.verdicts.get(trackId)?.at ?? -Infinity) > now) return;
+        if (this.verdicts.size > 60) this.verdicts.clear();
+        this.verdicts.set(trackId, { playerId, at: now });
+      })
+      .finally(() => (this.asking = false));
+  }
+
+  private readonly tagOf = (p: Person): MarkTag | null => {
+    const v = p.trackId === undefined ? undefined : this.verdicts.get(p.trackId);
+    return v && v.playerId !== null && performance.now() - v.at < NAME_MS ? this.host.who(v.playerId) : null;
+  };
 
   /** Resolves when a look taken after `at` is in, or after LOOK_WAIT_MS. */
   private lookAfter(at: number): Promise<void> {
@@ -533,7 +588,7 @@ export class CombatEngine {
         tag === picked?.tag ? null : (this.rules.tagLabel(tag.id) ?? `#${tag.id}`),
       );
     }
-    this.marks.update(persons, aimed, map, zoom, this.size.h);
+    this.marks.update(persons, aimed, map, zoom, this.size.h, this.tagOf);
     this.stats.parts = aimed?.parts !== undefined;
     const { shown } = this;
     if (next.zone !== shown.zone || next.tagId !== shown.tagId || next.locked !== shown.locked) {
@@ -601,7 +656,7 @@ export class CombatEngine {
    * number in apriltag mode. A hit is shown at once (`predict`); the server has the last word.
    */
   private async target(shotId: string, w: WeaponId, point: Point, at: number): Promise<ShotTarget> {
-    const none: ShotTarget = { targetEmbedding: null, bbox: null, hitZone: null, tagId: null };
+    const none: ShotTarget = { targetEmbedding: null, bbox: null, stature: null, hitZone: null, tagId: null };
     const { kit, reader, timeline } = this;
     if (!kit) return none;
     try {
@@ -634,6 +689,8 @@ export class CombatEngine {
       const hitZone = p && hitZoneAt(p, point, tolerance);
       if (!p || !hitZone) return none;
       const bbox = { x: unit(p.bbox.x), y: unit(p.bbox.y), w: unit(p.bbox.w), h: unit(p.bbox.h) };
+      const tall = statureOf(p);
+      const stature = tall === null ? null : Math.round(Math.min(4, Math.max(0.02, tall)) * 1e4) / 1e4;
       const known = p.trackId === undefined ? undefined : this.verdicts.get(p.trackId);
       const playerId = known && at - known.at < VERDICT_MS ? known.playerId : undefined;
       if (p.trackId !== undefined) {
@@ -641,7 +698,7 @@ export class CombatEngine {
         this.aimedAt.set(shotId, p.trackId);
       }
       // Null: the server refused the last shot at this person (a teammate, or nobody it knows).
-      if (playerId !== null) this.predict(shotId, w, hitZone, visualRangeM(bbox), { tagId: null, playerId: playerId ?? null });
+      if (playerId !== null) this.predict(shotId, w, hitZone, visualRangeM(bbox, stature), { tagId: null, playerId: playerId ?? null });
 
       // The worker still holds the newest frame: describe them as they are on that one.
       const newest = timeline.last?.persons.find((q) => q.trackId === p.trackId) ?? p;
@@ -651,7 +708,7 @@ export class CombatEngine {
         this.host.onRetract(shotId);
         return none;
       }
-      return { targetEmbedding: packEmbedding(vector), bbox, hitZone, tagId: null };
+      return { targetEmbedding: packEmbedding(vector), bbox, stature, hitZone, tagId: null };
     } catch (e) {
       console.error("shot vision failed", e);
       this.host.onRetract(shotId);
@@ -683,7 +740,7 @@ export class CombatEngine {
   }
 }
 
-type ShotTarget = Pick<ShotClaimInput, "targetEmbedding" | "bbox" | "hitZone" | "tagId">;
+type ShotTarget = Pick<ShotClaimInput, "targetEmbedding" | "bbox" | "stature" | "hitZone" | "tagId">;
 
 const unit = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 1e4) / 1e4;
 

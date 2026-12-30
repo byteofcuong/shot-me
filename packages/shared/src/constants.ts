@@ -427,6 +427,12 @@ export interface FusionParams {
   minRange: number;
 }
 
+/**
+ * For outfits (outfit.ts): their scores sit closer together than cosines of whole-picture embeddings, because half of
+ * what anybody wears is like what somebody else wears. Set on the 3 v 3 bench of ADR 0013.
+ */
+export const OUTFIT_FUSION_PARAMS: Readonly<Partial<FusionParams>> = { temperature: 0.03, minReid: 0.75 };
+
 export const DEFAULT_FUSION_PARAMS: Readonly<FusionParams> = {
   temperature: 0.05,
   minFused: 0.6,

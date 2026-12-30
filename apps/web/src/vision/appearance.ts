@@ -5,7 +5,7 @@ import { l2normalize } from "@shot-me/shared";
  * the phone in the target's hands; the average of several is steadier, and it is ready before the trigger is pulled.
  * Kept in memory only (ontology I5), one entry per track.
  */
-export const APPEARANCE = { intervalMs: 350, blend: 0.4, maxAgeMs: 1500 };
+export const APPEARANCE = { intervalMs: 250, blend: 0.4, maxAgeMs: 1500 };
 
 interface Entry {
   vector: Float32Array;

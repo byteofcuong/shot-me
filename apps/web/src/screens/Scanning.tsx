@@ -1,9 +1,10 @@
 import type { PublicPlayer } from "@shot-me/shared";
 import { useEffect, useState } from "react";
 import { CameraStartError, requestCamera } from "../camera/camera.js";
+import { LookAlikes } from "../ui/LookAlikes.js";
 import { vi } from "../i18n/vi.js";
 import type { Game } from "../net/useGame.js";
-import { IconCheck, IconExit, IconScan, IconShield, IconWarn } from "../ui/Icons.js";
+import { IconPeople, IconCheck, IconExit, IconScan, IconShield, IconWarn } from "../ui/Icons.js";
 import { Face, portrait } from "../ui/masks.js";
 import { loadVision } from "../vision/runtime.js";
 import { ScannerView } from "./ScannerView.js";
@@ -152,6 +153,7 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
 
       <section className="roster">
         <h3>{t.roster}</h3>
+        <LookAlikes snap={snap} />
         <ul>
           {players.map((p) => {
             const isMe = p.playerId === me;
@@ -183,6 +185,11 @@ export function Scanning({ game, onError }: { game: Game; onError: (message: str
       </section>
 
       <footer className="scan-notes">
+        {!tagMode && (
+          <p>
+            <IconPeople size={16} /> {t.outfitTip}
+          </p>
+        )}
         <p>
           <IconShield size={16} /> {tagMode ? tt.privacy : t.privacy}
         </p>

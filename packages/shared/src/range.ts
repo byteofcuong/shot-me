@@ -15,11 +15,16 @@ const EDGE = 0.012;
 /** The estimate is rough and children look further away than they are: only a target clearly past the range is refused. */
 export const VISUAL_RANGE_SLACK = 1.8;
 
-/** Distance from how tall the person looks. Null when the box is cut by the frame: then its height says nothing. */
-export function visualRangeM(box: BoxExtent | null): number | null {
-  if (!box || box.h <= 0.01) return null;
-  if (box.y <= EDGE || box.y + box.h >= 1 - EDGE) return null;
-  return RANGE_K / box.h;
+/**
+ * Distance from how tall the person looks: the taller of two measures. `stature` is how tall they would stand in the
+ * frame, which the phone knows when it sees their shoulders and hips: somebody crouching, or cut off at the knees, is
+ * then not taken to be far away. The box is the other measure, good for a person bent towards the camera (a short
+ * torso in the picture), and worth nothing when the frame cuts it. Null when neither says anything.
+ */
+export function visualRangeM(box: BoxExtent | null, stature?: number | null): number | null {
+  const cut = !box || box.h <= 0.01 || box.y <= EDGE || box.y + box.h >= 1 - EDGE;
+  const tall = Math.max(cut ? 0 : box.h, stature !== null && stature !== undefined && Number.isFinite(stature) ? stature : 0);
+  return tall > 0.01 ? RANGE_K / tall : null;
 }
 
 /** Damage factor for a target `distanceM` away. An unknown distance (body cut by the frame) counts as close. */

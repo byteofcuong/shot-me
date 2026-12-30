@@ -11,6 +11,7 @@ import {
   type ServerToClientEvents,
   type ShotClaimInput,
   type ShotRejected,
+  OUTFIT_DIM,
 } from "@shot-me/shared";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -110,6 +111,11 @@ describe("combat over sockets", () => {
     app.rooms.tickAll();
     expect(await live).toMatchObject({ state: "live" });
 
+    // "Who is that?" names the enemy without a shot, and not more often than the limit allows.
+    const who = { targetEmbedding: lookB, bbox: null };
+    expect(await a.emitWithAck("Identify", who)).toEqual({ ok: true, playerId: bj.playerId });
+    expect(await a.emitWithAck("Identify", who)).toEqual({ ok: false, error: "too-fast" });
+
     expect(
       await a.emitWithAck("GeoPoseUpdate", {
         lat: 10,
@@ -194,5 +200,35 @@ describe("combat over sockets", () => {
     expect(await final).toMatchObject({ winner: "red", scores: { red: 1, blue: 0 } });
     expect(app.rooms.getPoses(room.roomCode).size).toBe(0);
     expect(app.rooms.getProfiles(room.roomCode).size).toBe(0);
+  });
+
+  it("tells the room who is dressed alike once they are scanned, and forgets it in the lobby (I33)", async () => {
+    const a = await client();
+    const room = joined(await a.emitWithAck("CreateRoom", { nickname: "A" }));
+    const b = await client();
+    const bj = joined(await b.emitWithAck("JoinRoom", { roomCode: room.roomCode, nickname: "B" }));
+    await a.emitWithAck("SetReady", { ready: true });
+    await b.emitWithAck("SetReady", { ready: true });
+    await a.emitWithAck("StartMatch", {});
+    // Both in a red shirt (bin 0) and black trousers (bin 12): six parts of 19 numbers, three lights each.
+    const outfit = Array.from({ length: OUTFIT_DIM }, (_, i) => ([12, 0, 0, 12, 2, 2][Math.floor(i / 19)] === i % 19 ? 1 : 0));
+    const profile = (subjectId: string) => ({ subjectId, embedderVersion: "game-v3:layout-6x19-v1", embeddings: Array.from({ length: 60 }, () => outfit) });
+    const snaps: RoomSnapshot[] = [];
+    b.on("RoomSnapshot", (s) => snaps.push(s));
+
+    // Not the scanner of that subject's state: a profile nobody asked for costs nothing and tells nothing.
+    expect(await a.emitWithAck("ProfileSubmitted", profile(room.playerId))).toEqual({ ok: false, error: "invalid" });
+    expect(await a.emitWithAck("ProfileSubmitted", profile(bj.playerId))).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(snaps.at(-1)!.lookAlikes).toEqual([]);
+    expect(await b.emitWithAck("ProfileSubmitted", profile(room.playerId))).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(snaps.at(-1)).toMatchObject({ state: "buying", lookAlikes: [[bj.playerId, room.playerId]] });
+    // 73 samples are one too many.
+    expect(await a.emitWithAck("ProfileSubmitted", { ...profile(bj.playerId), embeddings: Array.from({ length: 73 }, () => outfit) })).toMatchObject({ ok: false });
+
+    expect(await a.emitWithAck("ReturnToLobby", {})).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(snaps.at(-1)).toMatchObject({ state: "lobby", lookAlikes: [] });
   });
 });

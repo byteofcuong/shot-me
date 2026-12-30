@@ -30,7 +30,7 @@ export class VisionCore {
 
   static async create(): Promise<VisionCore> {
     const detector = await PersonDetector.create("GPU", 4);
-    const core = new VisionCore(detector, await createGameEmbedder(detector.delegate));
+    const core = new VisionCore(detector, createGameEmbedder());
     await core.warmUp().catch((e: unknown) => console.warn("AI warm-up failed", e));
     return core;
   }
@@ -64,6 +64,12 @@ export class VisionCore {
     const v = this.embedder.embed(cropPerson(frame, person));
     if (v instanceof Promise) throw new Error("the game embedder must be synchronous");
     return v;
+  }
+
+  /** For a profile: the person as seen, then as other light would show them. */
+  embedLights(frame: Frame, person: Person): Float32Array[] {
+    const crop = cropPerson(frame, person);
+    return this.embedder.lights?.(crop) ?? [this.embed(frame, person)];
   }
 
   close(): void {

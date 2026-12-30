@@ -12,6 +12,16 @@ describe("visualRangeM", () => {
     expect(visualRangeM({ y: 0.4, h: 0.6 })).toBeNull();
     expect(visualRangeM(null)).toBeNull();
   });
+
+  it("goes by the stature when the phone knows it: crouching or cut off is not far away", () => {
+    // Crouching: the box is half as tall as the person would stand.
+    expect(visualRangeM({ y: 0.5, h: 0.2 }, 0.4)).toBeCloseTo(3.3, 1);
+    expect(visualRangeM({ y: 0.4, h: 0.6 }, 0.9)).toBeCloseTo(1.5, 1);
+    expect(visualRangeM({ y: 0.3, h: 0.4 }, null)).toBeCloseTo(3.3, 1);
+    // Bent towards the camera: the torso looks short, the box still tells.
+    expect(visualRangeM({ y: 0.3, h: 0.4 }, 0.2)).toBeCloseTo(3.3, 1);
+    expect(visualRangeM(null, null)).toBeNull();
+  });
 });
 
 describe("damageFactor", () => {

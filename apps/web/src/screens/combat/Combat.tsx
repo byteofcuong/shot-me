@@ -6,6 +6,7 @@ import type { Arsenal } from "../../game/arsenal.js";
 import { buzz, keepAwake } from "../../game/feedback.js";
 import { prepareShot, sfx, unlockAudio } from "../../game/sfx.js";
 import { vi } from "../../i18n/vi.js";
+import { LookAlikes } from "../../ui/LookAlikes.js";
 import type { Game } from "../../net/useGame.js";
 import { batterySaver, type BatteryStatus } from "../../sensors/battery.js";
 import { requestOrientationPermission, type GeoStatus } from "../../sensors/geo.js";
@@ -161,6 +162,13 @@ export function Combat({ game }: { game: Game }) {
           if (predicted.current.delete(shotId)) patchMarker((m) => m.shotId === shotId, { void: true });
         },
         fire: (claim) => now$.current.game.fire(claim),
+        identify: (seen) => now$.current.game.identify(seen),
+        who: (playerId) => {
+          const { players } = now$.current.snap;
+          const p = players.find((q) => q.playerId === playerId);
+          const myTeam = players.find((q) => q.playerId === meId)?.teamId;
+          return p ? { name: p.nickname, team: p.teamId, mate: p.teamId === myTeam, hp: p.vitals.hp / MAX_HP } : null;
+        },
         reload: (w) => now$.current.game.reload(w),
         onArsenal: setArsenal,
         onWeapon: setWeapon,
@@ -448,13 +456,16 @@ export function Combat({ game }: { game: Game }) {
         <>
           <TopBar game={game} meId={meId} />
           <div className="cb-chips">
-            {geo.headingDeg !== null && (
+            {/* Only what is wrong: a compass and a GPS that work need no words on the screen. */}
+            {DEBUG && geo.headingDeg !== null && (
               <span className="tag">{`${compassPoint(geo.headingDeg)} ${Math.round(geo.headingDeg)}°`}</span>
             )}
             {geo.headingDeg === null && <span className="tag off">{t.noCompass}</span>}
-            <span className={`tag ${geo.accuracyM === null || geo.accuracyM > 25 ? "off" : ""}`}>
-              {geo.accuracyM === null ? t.gpsWaiting : `${t.gps} ±${Math.round(geo.accuracyM)} m`}
-            </span>
+            {(DEBUG || geo.accuracyM === null || geo.accuracyM > 25) && (
+              <span className={`tag ${geo.accuracyM === null || geo.accuracyM > 25 ? "off" : ""}`}>
+                {geo.accuracyM === null ? t.gpsWaiting : `${t.gps} ±${Math.round(geo.accuracyM)} m`}
+              </span>
+            )}
             {batterySaver(battery) && (
               <span className="tag off">{vi.runtime.batteryLow(Math.round(battery!.level * 100))}</span>
             )}
@@ -524,6 +535,7 @@ export function Combat({ game }: { game: Game }) {
                   <IconShield size={18} /> {vi.privacy}
                 </li>
               </ul>
+              <LookAlikes snap={snap} />
               {phase === "error" && <p className="arm-error">{error}</p>}
             </div>
             <button className="arm-go" disabled={phase === "starting"} onClick={() => void arm()}>

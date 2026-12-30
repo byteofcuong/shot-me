@@ -45,14 +45,14 @@ describe("ScanCollector", () => {
     const c = new ScanCollector(3, 100);
     const v = Float32Array.from([0.123456, -0.5]);
     expect(c.wants(0)).toBe(true);
-    c.add(v, 0);
+    c.add([v], 0);
     expect(c.wants(50)).toBe(false);
     expect(c.wants(100)).toBe(true);
-    c.add(v, 100);
-    c.add(v, 200);
+    c.add([v], 100);
+    c.add([v], 200);
     expect(c.done).toBe(true);
     expect(c.wants(1000)).toBe(false);
-    c.add(v, 1000);
+    c.add([v], 1000);
     expect(c.samples).toHaveLength(3);
     expect(c.progress).toBe(1);
     expect(c.samples[0]).toEqual([0.1235, -0.5]);
@@ -60,5 +60,25 @@ describe("ScanCollector", () => {
 
   it("compacts to 4 decimals", () => {
     expect(compactEmbedding(Float32Array.from([1 / 3, -2 / 3]))).toEqual([0.3333, -0.6667]);
+  });
+
+  it("keeps every light of a look and counts the look once", () => {
+    const c = new ScanCollector(2, 100);
+    const v = new Float32Array([1, 0]);
+    c.add([v, v, v], 0);
+    expect(c.taken).toBe(1);
+    expect(c.samples).toHaveLength(3);
+    expect(c.done).toBe(false);
+    c.add([v, v, v], 100);
+    expect(c.done).toBe(true);
+    expect(c.samples).toHaveLength(6);
+  });
+
+  it("leaves out a look in which no clothes were found", () => {
+    const c = new ScanCollector(2, 100);
+    c.add([new Float32Array([1, 0]), new Float32Array(2)], 0);
+    c.add([], 100);
+    expect(c.taken).toBe(0);
+    expect(c.samples).toHaveLength(0);
   });
 });

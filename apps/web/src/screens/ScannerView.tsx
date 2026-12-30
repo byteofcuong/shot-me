@@ -157,10 +157,10 @@ export function ScannerView({ subject, stream, submit, onClose }: Props) {
         const collector = collectorRef.current;
         const good = g === "hold";
         if (good && target && collector.wants(now)) {
-          const vector = await kit.embed(target);
-          if (vector && !collector.done) {
-            collector.add(vector, now);
-            setCount(collector.samples.length);
+          const vectors = await kit.embedLights(target);
+          if (vectors && !collector.done) {
+            collector.add(vectors, now);
+            setCount(collector.taken);
           }
         }
         if (kitRef.current !== kit || !videoRef.current) return; // closed meanwhile

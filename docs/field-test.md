@@ -65,6 +65,17 @@ lab tự phát hiện model và thêm dòng `osnet` vào bảng xếp hạng.
 
 ---
 
+# Thử nhận người (Phase 12)
+
+Cần 4–6 người, chế độ "AI ngoại hình". Thêm `?debug=1` để xem lý do trượt.
+
+1. **Cảnh báo mặc giống nhau.** Quét xong, ghi lại màn "Mở camera" báo cặp nào. Cho hai người mặc cùng màu áo: phải báo.
+2. **Tên trên đầu.** Ngắm từng người 3 giây ở 3 m, 8 m, 12 m. Ghi: hiện đúng tên, sai tên, hay không hiện.
+   Làm lại khi người đó đứng trong bóng râm, quay lưng, và giơ điện thoại che mặt.
+3. **Đồng đội.** Ngắm đồng đội: nhãn phải màu trắng. Bắn 10 phát: không ai được mất máu.
+4. **Người ngoài.** Ngắm một người không chơi, bắn 10 phát: đếm số phát làm ai đó mất máu.
+5. **Ngồi xuống.** Mục tiêu ngồi xổm ở 4 m: sát thương phải bằng lúc đứng.
+
 # Thử hiệp đấu (Phase 7)
 
 Cần 2 người, 2 điện thoại, 15 phút ở bãi trống. Thêm `?debug=1` vào địa chỉ để xem FPS và lý do trượt.

@@ -185,6 +185,15 @@ Theo phản hồi: bản Phase 10 "đơn điệu, không có nhiều ấn tượ
 - Chuyển động chỉ dùng `transform` và `opacity`; việc nặng làm lúc không ai nhìn.
 - Còn lại: đo trên điện thoại thật, nhất là iPhone.
 
+## Phase 12 — Nhận đúng người hơn
+
+Theo câu hỏi "đã detect được ai là ai trong 3v3 chưa" (ADR 0013):
+
+- Nhận người qua quần áo từng phần cơ thể, chỉ lấy màu ở lõi thân; server so từng phần.
+- Tên và máu hiện trên đầu người được nhận ra, trước khi bắn (`Identify`); cảnh báo cặp mặc giống nhau (`LookAlike`).
+- Khoảng cách đo theo thân, người ngồi không bị coi là ở xa.
+- Còn lại: đo bằng người thật theo `docs/field-test.md`; cân nhắc model OSNet nếu số đo thật chưa đạt.
+
 ## Việc dọn theo kèm
 
 - Cập nhật `docs/ontology.md`:

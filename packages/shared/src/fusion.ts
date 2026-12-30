@@ -24,13 +24,15 @@ export interface FusionInput {
   now: number;
   /** Distance judged from the target's size in the picture (range.ts); null or omitted when unknown. */
   visualRangeM?: number | null;
+  /** How alike the shot and a profile are, in [0, 1]. Default: best cosine. Outfits compare part by part (outfit.ts). */
+  alike?: (shot: Embedding, profile: readonly Embedding[]) => number;
   params?: Partial<FusionParams>;
 }
 
 export interface FusionScore {
   playerId: string;
   isEnemy: boolean;
-  /** Best cosine similarity against the candidate's profile. */
+  /** How alike the shot and the candidate's profile are: best cosine, or the outfit match. */
   reid: number;
   /** Geo likelihood in [0, 1]; 1 means neutral (no usable geo data). */
   geo: number;
@@ -131,7 +133,7 @@ export function scoreCandidates(input: FusionInput): FusionScore[] {
   const raw = input.candidates.map((c) => ({
     playerId: c.playerId,
     isEnemy: c.isEnemy,
-    reid: maxCosine(input.shot, c.profile),
+    reid: (input.alike ?? maxCosine)(input.shot, c.profile),
     geo:
       geoLikelihood(input.shooterPose, c.geoPose, input.maxRangeM, input.now, params) *
       rangeLikelihood(input.shooterPose, c.geoPose, input.visualRangeM, input.now, params),

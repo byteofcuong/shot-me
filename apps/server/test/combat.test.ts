@@ -1,6 +1,7 @@
-import { BUY_SEC, MAX_HP, SHOT_BURST_MS, SPAWN_PROTECT_MS, VEST_ABSORB, WEAPONS, WEAPON_IDS, ZONE_MULTIPLIER, sustainedRateMs, type GeoPose, type ShotClaim, type WeaponId } from "@shot-me/shared";
+import { BUY_SEC, MAX_HP, SHOT_BURST_MS, SPAWN_PROTECT_MS, VEST_ABSORB, WEAPONS, WEAPON_IDS, ZONE_MULTIPLIER, sustainedRateMs, type GeoPose, type ShotClaim, type WeaponId, OUTFIT_DIM,
+} from "@shot-me/shared";
 import { describe, expect, it } from "vitest";
-import { damageTo, fireShot, reload, type ShotContext } from "../src/rules/combat.js";
+import { damageTo, fireShot, identify, reload, type ShotContext } from "../src/rules/combat.js";
 import { fullMagazine } from "../src/rules/economy.js";
 import {
   createRoom,
@@ -59,6 +60,7 @@ function shot(target: number | null, over: Partial<ShotClaim> = {}): ShotClaim {
     t: over.t ?? LIVE,
     targetEmbedding: target === null ? null : look(target),
     bbox: target === null ? null : { x: 0.4, y: 0.1, w: 0.2, h: 0.8 }, // ~1.7 m away: no falloff
+    stature: null,
     hitZone: target === null ? null : "torso",
     geoPose: null,
     tagId: null,
@@ -465,5 +467,67 @@ describe("geo gate", () => {
       return r.ok && r.combat[0]!.name === "Hit" ? r.combat[0]!.data.targetId : r;
     };
     expect(fire(0.33)).toBe("p2");
+  });
+});
+
+describe("outfits (game-v3)", () => {
+  /** One colour bin per body part; six parts of 19 numbers each. */
+  const outfit = (chest: number, thigh: number): number[] => {
+    const v = new Array<number>(OUTFIT_DIM).fill(0);
+    [12, chest, chest, thigh, 2, 2].forEach((bin, part) => (v[part * 19 + bin] = 1));
+    return v;
+  };
+  /** p1 red shirt, p2 blue shirt, p3 white shirt, p4 red shirt like p1; all in black trousers. */
+  const SHIRT = [0, 8, 14, 0];
+  function outfitRoom(): { room: Room; ctx: ShotContext } {
+    const { room } = liveRoom();
+    const profiles = new Map(room.players.map((p, i) => [p.playerId, [outfit(SHIRT[i]!, 12)]]));
+    return { room: { ...room, embedderVersion: "game-v3:layout-6x19-v1", embeddingDim: OUTFIT_DIM }, ctx: { profiles, poses: new Map() } };
+  }
+
+  it("hits the enemy whose shirt is in the crosshair", () => {
+    const { room, ctx } = outfitRoom();
+    const r = fireShot(room, "p1", shot(null, { targetEmbedding: outfit(8, 12), hitZone: "torso", bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 } }), ctx, LIVE);
+    expect(r.ok && r.combat[0]).toMatchObject({ name: "Hit", data: { targetId: "p2" } });
+  });
+
+  it("refuses somebody in a shirt nobody in the room wears, whatever the trousers", () => {
+    const { room, ctx } = outfitRoom();
+    const r = fireShot(room, "p1", shot(null, { targetEmbedding: outfit(4, 12), hitZone: "torso", bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 } }), ctx, LIVE);
+    expect(r.ok && r.combat).toEqual([{ name: "ShotRejected", data: expect.objectContaining({ reason: "low-confidence" }), to: "p1" }]);
+  });
+
+  it("does not guess between an enemy and a teammate dressed alike", () => {
+    const { room, ctx } = outfitRoom();
+    // p2 (blue team) shoots at a red shirt: p1 is an enemy, p4 a teammate, and they look the same.
+    const r = fireShot(room, "p2", shot(null, { targetEmbedding: outfit(0, 12), hitZone: "torso", bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 } }), ctx, LIVE);
+    expect(r.ok && r.combat[0]).toMatchObject({ name: "ShotRejected", data: { reason: "ambiguous" } });
+  });
+
+  it("names who is in front of the camera without a shot: enemy or teammate, never a guess (Identify)", () => {
+    const { room, ctx } = outfitRoom();
+    const seen = (chest: number) => ({ targetEmbedding: outfit(chest, 12), bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 }, stature: null });
+    const before = structuredClone(room);
+    expect(identify(room, "p1", seen(8), ctx, LIVE)).toBe("p2"); // an enemy
+    expect(identify(room, "p1", seen(14), ctx, LIVE)).toBe("p3"); // a teammate
+    expect(identify(room, "p1", seen(4), ctx, LIVE)).toBeNull(); // a passer-by
+    expect(identify(room, "p2", seen(0), ctx, LIVE)).toBeNull(); // p1 or p4: dressed alike
+    expect(identify(patch(room, "p1", { status: "dead" }), "p1", seen(8), ctx, LIVE)).toBeNull();
+    expect(identify({ ...room, state: "buying" }, "p1", seen(8), ctx, LIVE)).toBeNull();
+    expect(identify({ ...room, phaseEndsAt: LIVE }, "p1", seen(8), ctx, LIVE)).toBeNull(); // the round is over
+    expect(identify({ ...room, settings: { ...room.settings, detectionMode: "apriltag" } }, "p1", seen(8), ctx, LIVE)).toBeNull();
+    // Asking changes nothing: no ammo, health, money, protection.
+    expect(room).toEqual(before);
+  });
+
+  it("names by looks alone: where the phones say they are does not come into it (I34)", () => {
+    const { room, ctx } = outfitRoom();
+    const at = (east: number): GeoPose => ({ lat: 10, lng: 106 + east / 109_500, accuracyM: 3, headingDeg: 90, headingAccuracyDeg: 5, t: LIVE });
+    // p2 stands behind p1, who faces east: a shot is refused, the name is still given.
+    const poses = new Map([["p1", at(0)], ["p2", at(-10)]]);
+    const blue = { targetEmbedding: outfit(8, 12), bbox: { x: 0.4, y: 0.1, w: 0.2, h: 0.8 }, stature: null };
+    const r = fireShot(room, "p1", shot(null, { ...blue, hitZone: "torso", geoPose: at(0) }), { ...ctx, poses }, LIVE);
+    expect(r.ok && r.combat[0]).toMatchObject({ name: "ShotRejected" });
+    expect(identify(room, "p1", blue, { ...ctx, poses }, LIVE)).toBe("p2");
   });
 });

@@ -11,6 +11,8 @@ export interface VisionKit extends CoreInfo {
   readonly threaded: boolean;
   look(video: HTMLVideoElement): Promise<Sighting>;
   embed(person: Person): Promise<Float32Array | null>;
+  /** For a profile: the person as seen, then as other light would show them. */
+  embedLights(person: Person): Promise<Float32Array[] | null>;
 }
 
 /** One place where the models run. `KitFailure` from it means the AI itself is in trouble, not the camera. */
@@ -111,7 +113,12 @@ class WorkerKit implements Engine {
 
   async embed(person: Person): Promise<Float32Array | null> {
     const r = await this.ask({ kind: "embed", person }, []);
-    return r.kind === "embedded" ? r.vector : null;
+    return r.kind === "embedded" ? (r.vectors?.[0] ?? null) : null;
+  }
+
+  async embedLights(person: Person): Promise<Float32Array[] | null> {
+    const r = await this.ask({ kind: "embed", person, lights: true }, []);
+    return r.kind === "embedded" ? r.vectors : null;
   }
 }
 
@@ -132,6 +139,7 @@ async function pageKit(): Promise<Engine> {
       }
     },
     embed: async (person) => video && core.embed(video, person),
+    embedLights: async (person) => video && core.embedLights(video, person),
     close: () => core.close(),
   };
 }
@@ -202,6 +210,11 @@ export class LastingKit implements VisionKit {
   async embed(person: Person): Promise<Float32Array | null> {
     await this.restart;
     return this.engine.embed(person);
+  }
+
+  async embedLights(person: Person): Promise<Float32Array[] | null> {
+    await this.restart;
+    return this.engine.embedLights(person);
   }
 
   private renew(why: Error): void {

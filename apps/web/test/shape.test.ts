@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Landmark, Person } from "../src/vision/types.js";
+import { statureOf } from "../src/vision/shape.js";
 import { bodyPerson, findAimed, findNear, headBox, hitZoneAt, toPerson } from "../src/vision/zones.js";
 
 const [W, H] = [720, 1280];
@@ -68,5 +69,34 @@ describe("the head", () => {
       expect(zoneAt(p, 0, 65), face).toBe("head");
       expect(zoneAt(p, 0, 420), face).toBe("torso");
     }
+  });
+});
+
+describe("how tall somebody would stand", () => {
+  it("matches the box of a standing person", () => {
+    const p = figure("down");
+    expect(statureOf(p)! / p.bbox.h).toBeGreaterThan(0.9);
+    expect(statureOf(p)! / p.bbox.h).toBeLessThan(1.1);
+  });
+
+  it("stays the same when they crouch, while the box shrinks", () => {
+    const standing = figure("down");
+    const l = standing.landmarks.map((q) => ({ ...q }));
+    // Knees up beside the hips, feet under them: the body is now little more than head and torso.
+    for (const i of [25, 26]) l[i]!.y = l[23]!.y + 0.02;
+    for (const i of [27, 28, 31, 32]) l[i]!.y = l[23]!.y + 0.12;
+    const crouching = toPerson(l, W / H)!;
+    expect(crouching.bbox.h).toBeLessThan(standing.bbox.h * 0.75);
+    expect(statureOf(crouching)).toBeCloseTo(statureOf(standing)!, 5);
+  });
+
+  it("is unknown without hips: shoulders seen from the side would make anybody look far away", () => {
+    const l = figure("down").landmarks.map((q) => ({ ...q }));
+    for (const i of [23, 24]) l[i]!.visibility = 0.05;
+    expect(statureOf(toPerson(l, W / H)!)).toBeNull();
+  });
+
+  it("is unknown for a person seen only as a box", () => {
+    expect(statureOf(bodyPerson({ x: 0.3, y: 0.2, w: 0.3, h: 0.6 }, W / H))).toBeNull();
   });
 });

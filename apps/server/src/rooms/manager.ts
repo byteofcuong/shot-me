@@ -5,7 +5,11 @@ import {
   GEO_UPDATE_MIN_INTERVAL_MS,
   GeoPoseUpdateSchema,
   JoinRoomSchema,
+  IDENTIFY_MIN_INTERVAL_MS,
+  IdentifySchema,
   ProfileSubmittedSchema,
+  isOutfit,
+  lookAlike,
   ReloadSchema,
   ResumeSessionSchema,
   SetReadySchema,
@@ -56,6 +60,8 @@ export class RoomManager {
   private readonly profiles = new Map<string, Map<string, AppearanceProfile>>();
   /** roomCode → playerId → latest GeoPose (server-stamped, I16). Dropped on `ended`/`lobby` (I7). */
   private readonly poses = new Map<string, Map<string, GeoPose>>();
+  /** roomCode → playerId → when their last `Identify` was answered. */
+  private readonly identified = new Map<string, Map<string, number>>();
   /** `${roomCode}/${playerId}` → what LoadoutChanged last told them, to send only real changes. */
   private readonly toldLoadout = new Map<string, string>();
   private readonly timer: NodeJS.Timeout;
@@ -94,6 +100,7 @@ export class RoomManager {
   private forget(roomCode: string): void {
     this.profiles.delete(roomCode);
     this.poses.delete(roomCode);
+    this.identified.delete(roomCode);
   }
 
   tickAll(): void {
@@ -264,11 +271,23 @@ export class RoomManager {
       seated(({ roomCode, playerId }, room) => {
         const normalized = normalizeEmbeddings(embeddings);
         if (!normalized) return { ok: false, error: "bad-profile" };
-        const result = rules.submitProfile(room, playerId, subjectId, embedderVersion, normalized[0]!.length, this.now());
+        const dim = normalized[0]!.length;
+        const profile = { playerId: subjectId, embeddings: normalized, embedderVersion, scannedBy: playerId };
+        // The rules decide first whether this profile is wanted at all; comparing outfits is the costly part.
+        const result = rules.submitProfile(room, playerId, subjectId, embedderVersion, dim, this.now());
         if (!result.ok) return result;
         let store = this.profiles.get(roomCode);
         if (!store) this.profiles.set(roomCode, (store = new Map()));
-        store.set(subjectId, { playerId: subjectId, embeddings: normalized, embedderVersion, scannedBy: playerId });
+        // Only the pairs of the person just scanned can have changed.
+        const others = [...store.values()].filter((p) => p.playerId !== subjectId);
+        result.room.lookAlikes = room.lookAlikes
+          .filter((pair) => !pair.includes(subjectId))
+          .concat(
+            isOutfit(embedderVersion, dim)
+              ? others.filter((p) => lookAlike(p.embeddings, normalized)).map((p): [string, string] => [p.playerId, subjectId])
+              : [],
+          );
+        store.set(subjectId, profile);
         return this.commit(roomCode, result);
       }),
     );
@@ -301,6 +320,18 @@ export class RoomManager {
         const profiles = new Map([...this.getProfiles(roomCode)].map(([id, p]) => [id, p.embeddings]));
         const ctx = { profiles, poses: this.getPoses(roomCode) };
         return withAmmo(roomCode, combat.fireShot(room, playerId, claim, ctx, this.now()));
+      }),
+    );
+
+    on("Identify", IdentifySchema, (seen) =>
+      seated(({ roomCode, playerId }, room): Ack<{ playerId: string | null }> => {
+        const now = this.now();
+        const asked = this.identified.get(roomCode) ?? new Map<string, number>();
+        this.identified.set(roomCode, asked);
+        if (now - (asked.get(playerId) ?? 0) < IDENTIFY_MIN_INTERVAL_MS) return { ok: false, error: "too-fast" };
+        asked.set(playerId, now);
+        const profiles = new Map([...this.getProfiles(roomCode)].map(([id, p]) => [id, p.embeddings]));
+        return { ok: true, playerId: combat.identify(room, playerId, seen, { profiles, poses: this.getPoses(roomCode) }, now) };
       }),
     );
 

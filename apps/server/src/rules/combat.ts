@@ -7,7 +7,9 @@ import {
   DEFAULT_FUSION_PARAMS,
   ECONOMY,
   FIRE_RATE_TOLERANCE,
+  IDENTIFY_RANGE_M,
   MULTI_KILL_WINDOW_MS,
+  OUTFIT_FUSION_PARAMS,
   SHOT_BURST_MS,
   SHOT_MAX_SKEW_MS,
   WEAPONS,
@@ -16,11 +18,14 @@ import {
   bulletDamage,
   decideHit,
   geoLikelihood,
+  isOutfit,
+  outfitReid,
   sustainedRateMs,
   visualRangeM,
   type AmmoState,
   type Embedding,
   type FusionCandidate,
+  type FusionDecision,
   type FusionParams,
   type GeoPose,
   type HitZone,
@@ -143,7 +148,7 @@ export function fireShot(
   if (target.protectedUntil !== null && now < target.protectedUntil) return reject("protected");
 
   const zone = claim.hitZone ?? "torso";
-  const { damage, absorbed } = damageTo(target, weapon, zone, visualRangeM(claim.bbox));
+  const { damage, absorbed } = damageTo(target, weapon, zone, visualRangeM(claim.bbox, claim.stature));
   const vestBroken = absorbed > 0 && absorbed === target.vest;
   const hpLoss = Math.min(target.hp, damage - absorbed);
   target.vest -= absorbed;
@@ -224,6 +229,25 @@ function kill(room: Room, me: PlayerRecord, victim: PlayerRecord, weaponId: Weap
 
 type Decision = { kind: "hit"; targetId: string } | { kind: "reject"; reason: RejectReason };
 
+/** A person as a phone describes them: in a ShotClaim, or in an Identify. */
+type Seen = Pick<ShotClaim, "bbox" | "stature"> & { targetEmbedding: Embedding };
+
+/**
+ * `Identify`: who `shooterId` has in front of the camera, without a shot. An enemy the fusion would hit by looks, or
+ * the teammate it would refuse to; null when it cannot tell, in `apriltag` mode, and outside a live round.
+ */
+export function identify(room: Room, shooterId: string, seen: Seen, ctx: ShotContext, now: number): string | null {
+  if (room.state !== "live" || room.settings.detectionMode !== "fusion") return null;
+  if (room.phaseEndsAt !== null && now >= room.phaseEndsAt) return null;
+  const me = active(room).find((p) => p.playerId === shooterId);
+  if (!me || me.status !== "alive") return null;
+  // By looks alone. With positions in it, a forged compass swept around would find out where an enemy stands, at no
+  // cost; a shot that does the same costs a round and is held to the fire rate.
+  const d = judge(room, me, seen, null, { ...ctx, poses: new Map() }, IDENTIFY_RANGE_M, now);
+  if (d.kind === "hit") return d.targetId;
+  return d.reason === "friendly" ? (d.scores[0]?.playerId ?? null) : null;
+}
+
 /** `fusion` mode: re-ID against AppearanceProfiles + geo gate (shared decideHit, ADR 0003). */
 function decideAppearance(
   room: Room,
@@ -236,11 +260,23 @@ function decideAppearance(
 ): Decision {
   // No body part means the bullet passed beside the person: an appearance alone is not a hit.
   if (claim.targetEmbedding === null || claim.hitZone === null) return { kind: "reject", reason: "no-target" };
+  return judge(room, me, { ...claim, targetEmbedding: claim.targetEmbedding }, shooterPose, ctx, maxRangeM, now);
+}
+
+function judge(
+  room: Room,
+  me: PlayerRecord,
+  claim: Seen,
+  shooterPose: GeoPose | null,
+  ctx: ShotContext,
+  maxRangeM: number,
+  now: number,
+): FusionDecision {
   if (room.embeddingDim !== null && claim.targetEmbedding.length !== room.embeddingDim)
-    return { kind: "reject", reason: "low-confidence" };
+    return { kind: "reject", reason: "low-confidence", scores: [] };
   // The only range check left when GPS is unusable.
-  const seenAtM = visualRangeM(claim.bbox);
-  if (seenAtM !== null && seenAtM > maxRangeM * VISUAL_RANGE_SLACK) return { kind: "reject", reason: "out-of-view" };
+  const seenAtM = visualRangeM(claim.bbox, claim.stature);
+  if (seenAtM !== null && seenAtM > maxRangeM * VISUAL_RANGE_SLACK) return { kind: "reject", reason: "out-of-view", scores: [] };
   const candidates: FusionCandidate[] = active(room)
     .filter((p) => p.playerId !== me.playerId && p.status === "alive" && ctx.profiles.has(p.playerId))
     .map((p) => ({
@@ -249,7 +285,18 @@ function decideAppearance(
       profile: ctx.profiles.get(p.playerId)!,
       geoPose: ctx.poses.get(p.playerId) ?? null,
     }));
-  return decideHit({ shot: claim.targetEmbedding, shooterPose, candidates, maxRangeM, now, visualRangeM: seenAtM, params: ctx.params });
+  // Outfits are compared part by part; anything older as one vector.
+  const outfit = isOutfit(room.embedderVersion, room.embeddingDim);
+  return decideHit({
+    shot: claim.targetEmbedding,
+    shooterPose,
+    candidates,
+    maxRangeM,
+    now,
+    visualRangeM: seenAtM,
+    alike: outfit ? outfitReid : undefined,
+    params: outfit ? { ...OUTFIT_FUSION_PARAMS, ...ctx.params } : ctx.params,
+  });
 }
 
 /**

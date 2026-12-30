@@ -29,10 +29,11 @@ export const BUY_SEC = 30;
 export const COUNTDOWN_SEC = 5;
 /** How long the round result stays up before the next `buying` (or `ended`). */
 export const ROUND_OVER_SEC = 6;
-/** AppearanceProfile size bounds (ontology I15). The scanner collects PROFILE_TARGET_EMBEDDINGS. */
+/** AppearanceProfile size bounds (ontology I15). The scanner collects PROFILE_TARGET_EMBEDDINGS samples. */
 export const PROFILE_MIN_EMBEDDINGS = 8;
 export const PROFILE_TARGET_EMBEDDINGS = 20;
-export const PROFILE_MAX_EMBEDDINGS = 24;
+/** Every sample comes in three lights (as seen, shade, low sun). */
+export const PROFILE_MAX_EMBEDDINGS = 72;
 export const EMBEDDING_MIN_DIM = 8;
 export const EMBEDDING_MAX_DIM = 2048;
 /** A ShotClaim whose `t` is further than this from server time is refused (ontology I17). */
@@ -155,7 +156,7 @@ const ShotEmbeddingSchema = z.union([
 ]);
 
 /**
- * One trigger pull. `targetEmbedding`, `bbox` and `hitZone` describe the person in the crosshair and are all
+ * One trigger pull. `targetEmbedding`, `bbox`, `stature` and `hitZone` describe the person in the crosshair and are all
  * null when there was nobody: the shot still costs ammo. `t` is the shooter's estimate of server time.
  * In `apriltag` mode `tagId` names the tag in the crosshair and replaces re-ID (ontology I21).
  */
@@ -165,6 +166,8 @@ export const ShotClaimSchema = z.object({
   t: z.number(),
   targetEmbedding: ShotEmbeddingSchema.nullable(),
   bbox: BBoxSchema.nullable(),
+  /** How tall the target would stand in the frame, in frame heights (`visualRangeM`). Null when the phone cannot tell. */
+  stature: z.number().min(0.02).max(4).nullable().default(null),
   hitZone: HitZoneSchema.nullable(),
   geoPose: GeoPoseSchema.nullable(),
   tagId: TagIdSchema.nullable().default(null),
@@ -172,6 +175,23 @@ export const ShotClaimSchema = z.object({
 export type ShotClaim = z.infer<typeof ShotClaimSchema>;
 /** As the phone sends it, before validation. */
 export type ShotClaimInput = z.input<typeof ShotClaimSchema>;
+
+/**
+ * "Who is that?" The person near the crosshair, described as in a ShotClaim, without firing: the phone can then show a
+ * name over them, and tell a teammate from an enemy before the trigger is pulled. Costs nothing and changes nothing.
+ * It carries no position and the answer uses none: asking must not tell where anybody is (I34).
+ */
+export const IdentifySchema = z.object({
+  targetEmbedding: ShotEmbeddingSchema,
+  bbox: BBoxSchema.nullable(),
+  stature: z.number().min(0.02).max(4).nullable().default(null),
+});
+export type Identify = z.infer<typeof IdentifySchema>;
+export type IdentifyInput = z.input<typeof IdentifySchema>;
+/** Answers come no faster than this per player; a question asked sooner gets `too-fast`. */
+export const IDENTIFY_MIN_INTERVAL_MS = 300;
+/** People are named this far away, whatever the gun in hand reaches. */
+export const IDENTIFY_RANGE_M = 45;
 
 export const ReloadSchema = z.object({ weaponId: WeaponIdSchema });
 export type Reload = z.infer<typeof ReloadSchema>;
@@ -267,6 +287,8 @@ export interface RoomSnapshot {
   lastRound: RoundResult | null;
   /** Empty outside `scanning`. */
   scanAssignments: ScanAssignment[];
+  /** Pairs of playerIds the game will mix up because they are dressed alike (LookAlike). Empty in the lobby. */
+  lookAlikes: [string, string][];
   /** Rounds won per team in the current match. */
   scores: Record<TeamId, number>;
   /** Set when the match is `ended`. */
@@ -328,6 +350,7 @@ export interface RoomJoined {
 
 export const ERROR_CODES = [
   "invalid",
+  "too-fast",
   "room-not-found",
   "room-full",
   "team-full",
@@ -368,6 +391,8 @@ export interface ClientToServerEvents {
   GeoPoseUpdate: (msg: GeoPose, ack?: (res: Ack) => void) => void;
   ShotClaim: (msg: ShotClaimInput, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
   Reload: (msg: Reload, ack: (res: Ack<{ ammo: AmmoState }>) => void) => void;
+  /** `playerId` null: nobody the server knows, or it cannot tell who. */
+  Identify: (msg: IdentifyInput, ack: (res: Ack<{ playerId: string | null }>) => void) => void;
   BuyItem: (msg: BuyItem, ack: (res: Ack) => void) => void;
   UseMedkit: (msg: Record<string, never>, ack: (res: Ack) => void) => void;
   /**

@@ -40,6 +40,8 @@ Ký hiệu privacy: **device-only** = không bao giờ rời máy · **server** 
 | `TagBinding`      | Mã dán áo         | Một AprilTag in sẵn (họ 36h11) gắn với một người chơi trong chế độ `apriltag`; quét ở `scanning`, dùng hết trận                                 | `playerId`, `tagId` (0…`TAG_ID_MAX`), người quét                                                                                                           | public (`PublicPlayer.tagId`): mã in trên áo vốn ai cũng thấy |
 | `Prediction`      | Đoán trước        | Kết quả điện thoại đoán ngay lúc bóp cò để hiện dấu trúng; **chỉ là hình ảnh**, `Hit` hoặc `ShotRejected` sửa lại (`game/predict.ts`, ADR 0010) | `shotId`, `zone`, `damage` (**device-only**)                                                                                                               |
 | `Mask`            | Mũ                | Nhân vật của một người: chọn ở trang chủ, gửi kèm `CreateRoom`/`JoinRoom`, server giữ cho cả đội không trùng (I32); công khai qua `PublicPlayer.mask` | `'cone' \| 'plain' \| 'slit' \| 'lens'` (Nón Lá, Vô Diện, Vạch Đen, Mắt Thần)                                                                             |
+| `Outfit`          | Bộ đồ             | `Embedding` của trận đấu từ `game-v3`: quần áo theo sáu phần cơ thể, mỗi phần 19 số; server so từng phần (`matchOutfit`, ADR 0013) | `OUTFIT_PARTS`: `head`, `chest`, `waist`, `thigh`, `shin`, `arm` |
+| `LookAlike`       | Cặp dễ nhầm       | Hai người chơi có `AppearanceProfile` khớp nhau từ `LOOK_ALIKE` trở lên; công khai qua `RoomSnapshot.lookAlikes` (I33) | `[playerId, playerId]` |
 
 ## 3. States
 
@@ -87,10 +89,11 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
 | `TagScanned`       | `subjectId`, `tagId`                                                                                                        | —            | chỉ chế độ `apriltag`: lưu `TagBinding` của `subjectId` (người gửi là người quét), `subjectId` → `profiled`; ai cũng `profiled` → `buying`                                                                                   |
 | `ReturnToLobby`    | —                                                                                                                           | —            | chỉ chủ phòng; `scanning`/`buying`/`ended` → `lobby`, xoá mọi `AppearanceProfile` và `TagBinding`                                                                                                                            |
 | `GeoPoseUpdate`    | `GeoPose`                                                                                                                   | —            | server lưu vị trí mới nhất (≈1 Hz; `t` đóng dấu lại bằng giờ server, I16)                                                                                                                                                    |
-| `ShotClaim`        | `shotId`, `weaponId`, `t`, `targetEmbedding \| null`, `bbox \| null`, `hitZone \| null`, `geoPose \| null`, `tagId \| null` | `AmmoState`  | trừ đạn; server chạy fusion → `Hit` (+ `Kill`) hoặc `ShotRejected`. `targetEmbedding` gửi dạng nén (`packEmbedding`); nó hoặc `hitZone` là null khi đạn không chạm ai (I29); chế độ `apriltag` dùng `tagId` thay re-ID (I21) |
+| `ShotClaim`        | `shotId`, `weaponId`, `t`, `targetEmbedding \| null`, `bbox \| null`, `stature \| null`, `hitZone \| null`, `geoPose \| null`, `tagId \| null` | `AmmoState`  | trừ đạn; server chạy fusion → `Hit` (+ `Kill`) hoặc `ShotRejected`. `targetEmbedding` gửi dạng nén (`packEmbedding`); nó hoặc `hitZone` là null khi đạn không chạm ai (I29); chế độ `apriltag` dùng `tagId` thay re-ID (I21) |
 | `Reload`           | `weaponId`                                                                                                                  | `AmmoState`  | bắt đầu nạp đạn (server tự nạp khi hết đạn)                                                                                                                                                                                  |
 | `BuyItem`          | `itemId: ShopItemId`                                                                                                        | —            | chỉ trong `buying`: trừ tiền, thêm đồ vào `Loadout` (I22, I23)                                                                                                                                                               |
 | `UseMedkit`        | —                                                                                                                           | —            | chỉ khi `live` và `alive`: hồi `MEDKIT_HEAL` máu, tốn một túi                                                                                                                                                                |
+| `Identify`         | `targetEmbedding`, `bbox \| null`, `stature \| null` | `playerId \| null` | hỏi người gần tâm ngắm là ai, không bắn, chỉ theo ngoại hình: địch mà fusion sẽ tính trúng, hoặc đồng đội; `null` khi không chắc. Không trừ đạn, không đổi gì (I34) |
 | `Nudge`            | —                                                                                                                           | không có ack | gói rỗng gửi sau một phát bắn lẻ để TCP sớm phát hiện gói bị mất; server bỏ qua                                                                                                                                              |
 
 ### Sự kiện server → client
@@ -161,6 +164,9 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
 - I31. Súng có `burst`: tốc độ trung bình (`sustainedRateMs`) tính cả lúc nghỉ, và server chặn theo số đó.
 - I32. Trong một đội không có hai `Mask` giống nhau. Mũ đã có đồng đội đội thì người vào sau nhận mũ trống đầu tiên; đổi đội thì xét lại
   từ mũ người đó muốn, người khác giữ nguyên mũ.
+- I33. `RoomSnapshot.lookAlikes` tính lại cho người vừa được quét mỗi khi một `ProfileSubmitted` được chấp nhận, rỗng ở `lobby` và trong chế độ `apriltag`; chỉ chứa `playerId`, không lộ `AppearanceProfile` (I8).
+- I34. `Identify` chỉ được trả lời khi `live`, người hỏi `alive`, chế độ `fusion`; mỗi người tối đa một lần mỗi `IDENTIFY_MIN_INTERVAL_MS` (`too-fast`). Nó không đổi máu, đạn, tiền hay điểm, không mang vị trí và không dùng `GeoPose` của ai (để không dò được ai đang ở đâu).
+- I35. `ShotClaim.stature` (chiều cao khi đứng thẳng, tính theo khung hình) và `bbox.h` (khi khung hình không cắt người): `visualRangeM` lấy số lớn hơn.
 
 ## Changelog
 
@@ -174,3 +180,4 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
 - 2026-12-22 — v7: `ShotClaim.targetEmbedding` nhận dạng nén; `hitZone = null` nghĩa là đạn trượt; thêm I29 (ADR 0009).
 - 2026-12-22 — v8 (Phase 9): `Prediction`, `Mask`, lệnh `Nudge`; `Weapon.burst`; 13 `weaponId`; `MAX_HP` 200; I30–I31 (ADR 0010).
 - 2026-12-22 — v9 (Phase 10): `Mask` đổi giá trị, do người chơi chọn và server giữ (`PublicPlayer.mask`, `mask` tuỳ chọn trong `CreateRoom`, `JoinRoom`); I32 (ADR 0011).
+- 2026-12-31 — v10 (Phase 12): `Outfit`, `LookAlike`, lệnh `Identify`, `ShotClaim.stature`, lỗi `too-fast`; `PROFILE_MAX_EMBEDDINGS` 72; I33–I35 (ADR 0013).
