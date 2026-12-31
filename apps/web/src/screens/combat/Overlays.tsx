@@ -43,7 +43,7 @@ export function DeathScreen({
       </div>
       {out ? (
         <div className="death-out">
-          <h3 className="display">{t.outTitle}</h3>
+          <h3 className="display">{game.snapshot!.settings.livesPerRound > 1 ? t.outTitle : t.outTitleOneLife}</h3>
           <p>{t.outHint}</p>
         </div>
       ) : (

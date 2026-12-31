@@ -140,15 +140,18 @@ function SettingsSheet({
           step={1}
           onChange={(v) => onChange({ roundSec: v * 60 })}
         />
-        <Stepper
-          label={t.respawn}
-          value={settings.respawnSec}
-          unit={t.unitSec}
-          min={3}
-          max={20}
-          step={1}
-          onChange={(v) => onChange({ respawnSec: v })}
-        />
+        {/* With one life nobody comes back within a round. */}
+        {settings.livesPerRound > 1 && (
+          <Stepper
+            label={t.respawn}
+            value={settings.respawnSec}
+            unit={t.unitSec}
+            min={3}
+            max={20}
+            step={1}
+            onChange={(v) => onChange({ respawnSec: v })}
+          />
+        )}
         <div className="stepper column">
           <span>{t.mode}</span>
           <div className="segmented">

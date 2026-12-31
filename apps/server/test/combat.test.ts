@@ -331,8 +331,18 @@ describe("kills and lives", () => {
     return { room: arm(arm(room, "p1", "sniper"), "p2", "sniper"), ctx };
   };
 
-  it("takes one life, pays the killer, and the dead can neither shoot nor be hit (I2, I6)", () => {
+  it("by default a round gives one life: whoever falls is out until the next round", () => {
     const { room, ctx } = withSnipers(4);
+    expect(room.settings.livesPerRound).toBe(1);
+    const next = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
+    expect(player(next, "p2")).toMatchObject({ status: "dead", lives: 0, respawnAt: null });
+    expect(next.state).toBe("live"); // p4 still stands for blue
+    // No tick brings them back.
+    expect(player(ok(tick(next, LIVE + 60_000)), "p2").status).toBe("dead");
+  });
+
+  it("takes one life, pays the killer, and the dead can neither shoot nor be hit (I2, I6)", () => {
+    const { room, ctx } = withSnipers(4, { livesPerRound: 3 });
     const r = fireShot(room, "p1", headshot(2), ctx, LIVE);
     const next = ok(r);
     expect(player(next, "p2")).toMatchObject({
@@ -364,7 +374,7 @@ describe("kills and lives", () => {
   });
 
   it("chains multi-kills inside the window, and pays assists", () => {
-    const { room: base, ctx } = withSnipers(4);
+    const { room: base, ctx } = withSnipers(4, { livesPerRound: 3 });
     let room = arm(base, "p3", "shotgun");
     room = ok(fireShot(room, "p3", shot(4, { weaponId: "shotgun" }), ctx, LIVE)); // p3 softens p4
     room = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
@@ -378,7 +388,7 @@ describe("kills and lives", () => {
   });
 
   it("respawns with full hp and ammo, protected until the time is up or the first shot", () => {
-    const { room, ctx } = withSnipers(2);
+    const { room, ctx } = withSnipers(2, { livesPerRound: 3 });
     const dead = ok(fireShot(room, "p1", headshot(2), ctx, LIVE));
     const at = player(dead, "p2").respawnAt!;
     expect(player(ok(tick(dead, at - 1)), "p2").status).toBe("dead");

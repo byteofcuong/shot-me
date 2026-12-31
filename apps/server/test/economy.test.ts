@@ -128,7 +128,7 @@ describe("rounds (I19, I25, I26)", () => {
 
   it("survivors keep their gear; the eliminated start over with the free sidearm", () => {
     const gear = { primary: "rifle" as const, sidearm: "magnum" as const, vest: 40, helmet: true, medkits: 1 };
-    let room = patch(patch(shopRoom(), "p1", gear), "p2", { ...gear, lives: 0 });
+    let room = patch(patch(shopRoom({ livesPerRound: 3 }), "p1", gear), "p2", { ...gear, lives: 0 });
     room = playRound(room, "red", LIVE);
     expect(player(room, "p1")).toMatchObject({ ...gear, lives: 3, hp: MAX_HP, status: "alive" });
     expect(player(room, "p2")).toMatchObject({ primary: null, sidearm: "pistol", vest: 0, helmet: false, medkits: 0, lives: 3 });
@@ -136,7 +136,7 @@ describe("rounds (I19, I25, I26)", () => {
   });
 
   it("time up: more lives win, then more hp, else nobody", () => {
-    const live = ok(tick(shopRoom(), LIVE));
+    const live = ok(tick(shopRoom({ livesPerRound: 3 }), LIVE));
     const end = live.phaseEndsAt!;
     const winner = (room: Room) => ok(tick(room, end)).lastRound;
     expect(winner(live)).toEqual({ round: 1, winner: "draw", reason: "time" });

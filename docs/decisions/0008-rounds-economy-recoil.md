@@ -10,7 +10,8 @@ trên tay, giật, ngắm, nạp đạn.
 
 ## Quyết định
 
-1. **Trận gồm nhiều hiệp.** Mặc định: thắng 3 hiệp, 3 mạng mỗi hiệp, 3 phút, hồi sinh sau 6 giây. Bỏ hẳn chế độ cũ
+1. **Trận gồm nhiều hiệp.** Mặc định: thắng 3 hiệp, 3 mạng mỗi hiệp, 3 phút, hồi sinh sau 6 giây
+   (từ 2026-12-31 mặc định là 1 mạng, không hồi sinh trong hiệp; phòng vẫn chọn được tới 5 mạng). Bỏ hẳn chế độ cũ
    thay vì giữ song song: hai bộ luật làm giao diện và kiểm thử phức tạp gấp đôi.
 2. **Cửa hàng trước mỗi hiệp**, 30 giây, mọi người bấm xong thì còn 5 giây. Không mua được giữa hiệp: lúc đó phải nhìn đường.
 3. **Tiền** do server giữ, chỉ gửi cho chính chủ. Thua liên tiếp được bù thêm để đội yếu còn cơ hội.

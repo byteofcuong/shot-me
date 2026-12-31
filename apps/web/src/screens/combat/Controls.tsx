@@ -16,6 +16,8 @@ const MAX_VEST = GEAR["vest-heavy"].vest!;
 interface Props {
   me: PublicPlayer;
   maxHp: number;
+  /** Lives are counted only when a round gives more than one. */
+  showLives: boolean;
   loadout: Loadout | null;
   arsenal: Arsenal;
   weapon: WeaponId;
@@ -86,11 +88,13 @@ export function Controls(p: Props) {
         <img ref={who} className="band-who" src={bust(me.mask, me.teamId)} alt="" />
         <div className="band-hp" role="meter" aria-valuenow={hp} aria-valuemax={p.maxHp} aria-label={t.hp}>
           <span className="band-lives">
-            <span className="lives" role="img" aria-label={t.lives(Math.max(0, lives))}>
-              {Array.from({ length: Math.max(lives, 0) }, (_, i) => (
-                <i key={i} className="on" />
-              ))}
-            </span>
+            {p.showLives && (
+              <span className="lives" role="img" aria-label={t.lives(Math.max(0, lives))}>
+                {Array.from({ length: Math.max(lives, 0) }, (_, i) => (
+                  <i key={i} className="on" />
+                ))}
+              </span>
+            )}
             {helmet && <span>{vi.gear.helmet!.name}</span>}
           </span>
           <b className="display" ref={number}>

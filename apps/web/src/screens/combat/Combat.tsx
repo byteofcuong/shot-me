@@ -486,6 +486,7 @@ export function Combat({ game }: { game: Game }) {
         <Controls
           me={me}
           maxHp={MAX_HP}
+          showLives={snap.settings.livesPerRound > 1}
           loadout={game.loadout}
           arsenal={arsenal}
           weapon={weapon}

@@ -43,11 +43,14 @@ export function TopBar({ game, meId }: { game: Game; meId: string }) {
                 aria-label={`${p.nickname}: ${t.lives(Math.max(0, p.vitals.lives))}`}
               >
                 <Face p={p} />
-                <span className="lives">
-                  {Array.from({ length: snap.settings.livesPerRound }, (_, i) => (
-                    <i key={i} className={i < p.vitals.lives ? "on" : ""} />
-                  ))}
-                </span>
+                {/* With one life the face says it all: in colour, or out. */}
+                {snap.settings.livesPerRound > 1 && (
+                  <span className="lives">
+                    {Array.from({ length: snap.settings.livesPerRound }, (_, i) => (
+                      <i key={i} className={i < p.vitals.lives ? "on" : ""} />
+                    ))}
+                  </span>
+                )}
               </li>
             ))}
         </ul>

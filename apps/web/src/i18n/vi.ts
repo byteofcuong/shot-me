@@ -242,6 +242,7 @@ export const vi = {
     down: "Bạn bị hạ",
     respawnIn: "Hồi sinh sau",
     outTitle: "Bạn đã hết mạng",
+    outTitleOneLife: "Bạn đã bị loại",
     outHint: "Đứng ra ngoài và chờ hiệp sau. Bạn mất súng và giáp, vẫn giữ tiền.",
     gps: "GPS",
     gpsWaiting: "Đang dò GPS",

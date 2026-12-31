@@ -181,3 +181,4 @@ Tên event Socket.IO trùng tên trong bảng. Schema: `packages/shared/src/prot
 - 2026-12-22 — v8 (Phase 9): `Prediction`, `Mask`, lệnh `Nudge`; `Weapon.burst`; 13 `weaponId`; `MAX_HP` 200; I30–I31 (ADR 0010).
 - 2026-12-22 — v9 (Phase 10): `Mask` đổi giá trị, do người chơi chọn và server giữ (`PublicPlayer.mask`, `mask` tuỳ chọn trong `CreateRoom`, `JoinRoom`); I32 (ADR 0011).
 - 2026-12-31 — v10 (Phase 12): `Outfit`, `LookAlike`, lệnh `Identify`, `ShotClaim.stature`, lỗi `too-fast`; `PROFILE_MAX_EMBEDDINGS` 72; I33–I35 (ADR 0013).
+- 2026-12-31 — v10.1: `DEFAULT_MATCH_SETTINGS.livesPerRound` từ 3 xuống 1 (không đổi tên hay kiểu nào).

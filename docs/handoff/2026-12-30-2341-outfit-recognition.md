@@ -11,6 +11,7 @@
 - Khoảng cách đo theo thân (`ShotClaim.stature`) — `apps/web/src/vision/shape.ts`, `packages/shared/src/range.ts`.
 - Tên và máu trên đầu người được nhận ra; HUD chỉ còn báo cảm biến khi có lỗi; lời nhắc mặc khác màu.
 - Bỏ MobileNet khỏi trận (phòng thử nghiệm vẫn dùng).
+- Mặc định một mạng mỗi hiệp, không hồi sinh trong hiệp (phòng vẫn chọn được tới 5) — `packages/shared/src/constants.ts`.
 
 ## Đang dở
 
@@ -34,7 +35,7 @@
 
 ## Trạng thái kiểm chứng
 
-- typecheck, lint, build: pass · Test: pass, 288 (shared 54, server 100, web 134) · Thử trên điện thoại thật: chưa.
+- typecheck, lint, build: pass · Test: pass, 289 (shared 54, server 101, web 134) · Thử trên điện thoại thật: chưa.
 - E2E bằng Edge, hai người chơi hết trận, hai lần: không lỗi console. Sảnh 8 người, vùng chạm ≥ 48 px ở 375 và 412 px.
 - Reviewer độc lập nêu năm lỗi ở phần quyết định trúng đạn, đã sửa cả năm (ADR 0013).
 - Bài thử 3v3 (ADR 0013): đồ thường 67 % → 84 % đúng, sáu màu khác hẳn 91 % → 94 %.

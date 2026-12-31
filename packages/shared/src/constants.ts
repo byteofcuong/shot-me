@@ -391,7 +391,8 @@ export interface MatchSettings {
 
 export const DEFAULT_MATCH_SETTINGS: Readonly<MatchSettings> = {
   roundsToWin: 3,
-  livesPerRound: 3,
+  // One life: whoever falls sits the round out. A room can still ask for more, with respawns.
+  livesPerRound: 1,
   roundSec: 180,
   respawnSec: 6,
   detectionMode: "fusion",
