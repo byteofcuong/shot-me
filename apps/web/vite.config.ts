@@ -9,6 +9,13 @@ import { VitePWA } from "vite-plugin-pwa";
 const VISION_CACHE = "shotme-vision-v2";
 
 /**
+ * Part of every icon's file name. A phone that has the app installed asks for a new icon only when the name in the
+ * manifest changes, so a new drawing needs a new number: here, in index.html, in ui/InstallCard and in
+ * tools/key-art/pack.py. (An iPhone keeps the icon it was installed with whatever happens: remove the app and add it again.)
+ */
+const ICON = "-2";
+
+/**
  * js-aruco2 is pre-module JavaScript: each file reads and writes its API on the top-level `this`
  * (`this.CV = CV`, `var AR = this.AR || require(...)`). Bundled as ES modules, `this` is undefined there, so
  * rewrite those lines to plain CommonJS exports/requires, which the bundler understands.
@@ -37,7 +44,7 @@ export default defineConfig({
       // Never reload under a player mid-match: the app asks, and only outside a match (ui/UpdateBanner).
       registerType: "prompt",
       injectRegister: false,
-      includeAssets: ["icons/favicon-48.png", "icons/apple-touch-icon.png"],
+      includeAssets: [`icons/favicon-48${ICON}.png`, `icons/apple-touch-icon${ICON}.png`],
       manifest: {
         id: "/",
         name: "Shot Me",
@@ -52,9 +59,9 @@ export default defineConfig({
         theme_color: "#ff2408",
         categories: ["games"],
         icons: [
-          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: `icons/icon-192${ICON}.png`, sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: `icons/icon-512${ICON}.png`, sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: `icons/maskable-512${ICON}.png`, sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
       workbox: {

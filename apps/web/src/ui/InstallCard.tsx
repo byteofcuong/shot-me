@@ -34,7 +34,7 @@ export function InstallCard() {
 
   return (
     <aside className="install-card" aria-label={t.installTitle}>
-      <img className="install-icon" src="/icons/icon-192.png" alt="" width={44} height={44} />
+      <img className="install-icon" src="/icons/icon-192-2.png" alt="" width={44} height={44} />
       <div className="install-body">
         <strong>{t.installTitle}</strong>
         {pwa.canPrompt ? (

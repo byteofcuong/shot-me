@@ -43,3 +43,20 @@ Game cần server để chơi, nên không có "chơi offline". Ngược lại, 
 - Lần đầu vào trận vẫn phải tải model. Từ lần sau, model và wasm lấy từ cache.
 - Mất mạng vẫn mở được app và thấy trạng thái "Mất kết nối".
 - Quên tăng `VISION_CACHE` khi đổi model thì máy cũ vẫn chạy model cũ. Có ghi chú cạnh hằng số.
+
+## Bổ sung 2026-12-31 — app đã cài không tự cập nhật
+
+Báo lỗi: app cài ngoài màn hình chính không lên bản mới, biểu tượng cũng không đổi. Tái hiện bằng hai bản build:
+
+- Trình duyệt chỉ tìm service worker mới khi **tải trang**. App đã cài thường được hệ điều hành giữ trong bộ nhớ và gọi lại
+  nguyên trạng, nên không bao giờ tải trang. Giờ app tự hỏi (`registration.update()`) khi quay lại màn hình, khi có mạng lại
+  và mỗi 10 phút.
+- Ở **trang chủ**, bản mới được nhận luôn, không hỏi, nếu người chơi vừa mở app (20 giây) và chưa gõ gì. Ở sảnh và màn kết
+  quả vẫn hiện thanh "Có bản mới"; trong trận thì không làm gì.
+- Lệnh đổi bản (`SKIP_WAITING`) phải gửi **sau khi trang tải xong** 1,5 giây. Gửi đúng lúc bản mới báo về thì Chrome hoãn việc
+  đổi cho tới khi worker cũ rảnh rất lâu (đo được hơn nửa phút), và helper của plugin còn bỏ qua lệnh nếu worker mới chưa được xếp
+  vào `waiting`. `applyUpdate` gửi thẳng tới worker mới; trang chỉ tải lại khi màn hình hiện tại cho phép.
+- **Biểu tượng**: tên file có số (`icon-192-2.png`). Điện thoại Android chỉ lấy biểu tượng mới khi tên trong manifest đổi, và
+  cũng chỉ kiểm tra khoảng một lần mỗi ngày. iPhone giữ nguyên biểu tượng lúc cài: phải xoá app khỏi màn hình chính rồi thêm lại.
+  Đổi hình thì tăng số ở `vite.config.ts`, `index.html`, `ui/InstallCard.tsx`, `tools/key-art/pack.py`.
+

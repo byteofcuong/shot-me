@@ -53,8 +53,10 @@ def icon(name, size, ring, round_corners=False):
     page.resize((size, size), Image.LANCZOS).save(public / f"icons/{name}.png", optimize=True)
 
 
-icon("icon-192", 192, 0.36, True)
-icon("icon-512", 512, 0.36, True)
-icon("favicon-48", 48, 0.4, True)
-icon("apple-touch-icon", 180, 0.36)
-icon("maskable-512", 512, 0.31)
+# The number is part of the name: an installed app only fetches an icon under a new name (apps/web/vite.config.ts).
+REV = "-2"
+icon("icon-192" + REV, 192, 0.36, True)
+icon("icon-512" + REV, 512, 0.36, True)
+icon("favicon-48" + REV, 48, 0.4, True)
+icon("apple-touch-icon" + REV, 180, 0.36)
+icon("maskable-512" + REV, 512, 0.31)

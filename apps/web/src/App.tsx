@@ -7,6 +7,7 @@ import { Lobby } from "./screens/Lobby.js";
 import { PrintTags } from "./screens/PrintTags.js";
 import { MatchStage } from "./screens/MatchStage.js";
 import { iris } from "./ui/iris.js";
+import { allowAutoUpdate } from "./pwa/pwa.js";
 import { UpdateBanner } from "./ui/UpdateBanner.js";
 import { useToast } from "./ui/useToast.js";
 import "./screens/screens.css";
@@ -77,6 +78,17 @@ function GameApp({ route }: { route: string }) {
   const onError = (m: string) => show(m);
   // A new version waits for a quiet moment: never reload a player out of a running match.
   const quiet = screen === "home" || screen === "lobby" || screen === "results";
+  // On the home screen it is taken without asking, unless the player has started typing (pwa/pwa).
+  const calm = useRef({ home: false, quiet: false });
+  calm.current = { home: screen === "home", quiet };
+  useEffect(
+    () =>
+      allowAutoUpdate(
+        () => calm.current.home,
+        () => calm.current.quiet,
+      ),
+    [],
+  );
 
   return (
     <>
